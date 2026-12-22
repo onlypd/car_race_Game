@@ -1,0 +1,35 @@
+export const presets = ["Low", "Medium", "High", "Ultra", "Custom"];
+export function quality(i: number) {
+  return {
+    preset: i,
+    scale: [0.6, 0.85, 1, 1.2][i],
+    shadows: i > 0,
+    reflections: i > 0,
+    textures: i > 0,
+    particles: i > 0,
+    bloom: i > 1,
+    blur: i > 2,
+  };
+}
+export const settings = {
+  ...quality(1),
+  shake: true,
+  cap: 60,
+  fps: false,
+  master: 0.74,
+  music: 0.49,
+  engine: 0.64,
+  effects: 0.7,
+  ...JSON.parse(localStorage.apex || "{}"),
+} as ReturnType<typeof quality> & {
+  shake: boolean;
+  cap: number;
+  fps: boolean;
+  master: number;
+  music: number;
+  engine: number;
+  effects: number;
+};
+export function save() {
+  localStorage.apex = JSON.stringify(settings);
+}

@@ -1,0 +1,971 @@
+import "@fontsource/archivo-black/latin-400.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-800-italic.css";
+import { Client, Room } from "colyseus.js";
+import {
+  blank,
+  cars,
+  circuit,
+  colors,
+  Driver,
+  items,
+  move,
+  rank,
+  routes,
+  Track,
+  clamp,
+  mod,
+} from "./shared";
+import { icon, icons } from "./icons";
+import { settings as opt, quality, presets, save } from "./config";
+import { play, racing, unlock, sound, mix } from "./audio";
+import "./style.css";
+const $ = (s: string) => document.querySelector(s) as HTMLElement,
+  main = $("main"),
+  hud = $("aside"),
+  overlay = $("section");
+const endpoint =
+  import.meta.env.VITE_SERVER || location.origin.replace(/^http/, "ws");
+const client = new Client(endpoint);
+let room: Room,
+  state: any,
+  track: Track,
+  world: any,
+  car = 0,
+  course = 0,
+  laps = 3,
+  bots = 0,
+  name =
+    localStorage.driver?.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 14) ||
+    "Driver",
+  mode = "",
+  page = "",
+  old = "",
+  seq = 0;
+let input = blank(),
+  last = 0,
+  received = 0,
+  prev: any,
+  loading = false,
+  dialog = "",
+  leaving = false,
+  online = false;
+const keys = new Set<string>(),
+  modes = [
+    "Bot race",
+    "Solo practice",
+    "Create room",
+    "Join by code",
+    "Quick join",
+  ];
+const descriptions = [
+  "Sunset  /  Coastal expressway",
+  "Rain  /  Industrial port",
+  "Late afternoon  /  Canyon",
+  "Dawn  /  Alpine forest",
+  "Blue hour  /  Downtown",
+];
+const lengths = ["5.50", "5.00", "7.00", "6.00", "6.50"];
+const send = (n: string, data?: any) => {
+  if (room?.connection.isOpen) room.send(n, data);
+};
+function button(label: string, action: string, i = "", style = "") {
+  return (
+    '<button class="' +
+    style +
+    '" data-a="' +
+    action +
+    '">' +
+    (i ? icon(i) : "") +
+    label +
+    "</button>"
+  );
+}
+const go = (label: string, a: string) =>
+  button(label + icon("chevrons-right"), a, "", "primary");
+const small = (a: string, i: string) =>
+  '<button aria-label="' +
+  a +
+  '" class="small" data-a="' +
+  a +
+  '">' +
+  icon(i) +
+  "</button>";
+const back = () => button("Back", "back", "arrow-left", "text");
+const logo = '<div class="mark"><b></b><b></b><b></b></div>';
+const tools = () =>
+  '<div class="tools">' +
+  small("audio", opt.master ? "volume-2" : "volume-x") +
+  small("settings", "settings") +
+  "</div>";
+function show(html: string) {
+  if (old === html) return;
+  old = html;
+  let a = (document.activeElement as HTMLElement)?.dataset.a;
+  main.innerHTML = html;
+  main.className = page;
+  if (a)
+    main
+      .querySelector<HTMLElement>('[data-a="' + a + '"]')
+      ?.focus({ preventScroll: true });
+}
+function shell(title: string, html: string) {
+  show(
+    "<header>" +
+      logo +
+      "<strong>APEX <em>RIOT</em></strong>" +
+      tools() +
+      "</header><article><h2>" +
+      title +
+      "</h2>" +
+      html +
+      "</article><footer>" +
+      (state ? button("Leave", "exit", "arrow-left", "text") : back()) +
+      button("Controls", "help", "keyboard", "text") +
+      "</footer>",
+  );
+}
+function title() {
+  page = "title";
+  show(
+    "<header>" +
+      logo +
+      "<label>Arcade combat racing</label>" +
+      tools() +
+      "</header><article><h1>APEX<br><em>RIOT</em><u></u></h1>" +
+      go("Start engine", "menu") +
+      "</article><footer>" +
+      button("Controls", "help", "gamepad-2", "text") +
+      button("Credits", "credits", "disc-3", "text") +
+      '<span class="status">' +
+      (online ? "<b></b> Server online" : "V 1.0") +
+      "</span></footer>",
+  );
+}
+function menu() {
+  page = "menu";
+  shell(
+    "Race hub",
+    '<div class="stack">' +
+      modes
+        .map((n, i) =>
+          button(
+            n + icon("chevron-right"),
+            "mode" + i,
+            ["flag", "car-front", "plus", "key-round", "globe"][i],
+          ),
+        )
+        .join("") +
+      "</div>",
+  );
+}
+function garage() {
+  page = "garage";
+  let c = cars[car];
+  shell(
+    "Garage",
+    '<div class="panel garagebox"><div class="photo" style="background-image:url(/car' +
+      car +
+      '.webp)"></div><div class="row">' +
+      small("prev", "chevron-left") +
+      "<div><label>" +
+      c.type +
+      " &nbsp; / &nbsp; 0" +
+      (car + 1) +
+      "</label><h3>" +
+      c.name +
+      "</h3></div>" +
+      small("next", "chevron-right") +
+      '</div><div class="stats">' +
+      [
+        "Speed|" + c.max + " km/h",
+        "Power|" + c.acc + " m/s²",
+        "Mass|" + c.mass + " kg",
+        "Grip|" + c.grip,
+        "Brakes|" + c.brake + " m/s²",
+        "Response|" + c.steer,
+        "Recovery|" + c.recovery,
+      ]
+        .map((a) => "<div>" + a.split("|").join("<b>") + "</b></div>")
+        .join("") +
+      '</div></div><div class="line"><input id="driver" aria-label="Driver name" maxlength="14" value="' +
+      name +
+      '">' +
+      go("Select", "choose") +
+      "</div>",
+  );
+}
+function adjust(label: string, n: number, key: string) {
+  return (
+    '<div class="row adjust"><label>' +
+    label +
+    "</label>" +
+    small(key + "minus", "chevron-left") +
+    "<strong>" +
+    n +
+    "</strong>" +
+    small(key + "plus", "chevron-right") +
+    "</div>"
+  );
+}
+function select() {
+  page = "select";
+  shell(
+    modes[+mode],
+    '<div class="panel"><div class="photo" style="background-image:url(/view' +
+      course +
+      '.webp)"></div><div class="row">' +
+      small("prev", "chevron-left") +
+      "<div><label>" +
+      lengths[course] +
+      " km &nbsp; / &nbsp; " +
+      descriptions[course] +
+      "</label><h3>" +
+      routes[course] +
+      "</h3></div>" +
+      small("next", "chevron-right") +
+      "</div>" +
+      adjust("Laps", laps, "laps") +
+      (mode === "1" ? "" : adjust("Bots", bots, "bots")) +
+      "</div>" +
+      go(mode === "2" ? "Create room" : "Continue", "host"),
+  );
+}
+function codeEntry() {
+  page = "code";
+  shell(
+    "Join room",
+    '<div class="line"><input id="code" maxlength="6" placeholder="ROOM CODE">' +
+      go("Join", "connect") +
+      "</div>",
+  );
+  $("#code").focus();
+}
+async function join(code = "") {
+  page = "wait";
+  show("<h2>Connecting…</h2>");
+  const opts = { car, name, track: course, laps, bots, quick: mode === "4" };
+  try {
+    const r = code
+      ? await client.joinById(code, opts)
+      : opts.quick
+        ? await client.joinOrCreate("grid", opts)
+        : await client.create("grid", opts);
+    bind(r);
+  } catch {
+    page = "error";
+    shell(
+      "Room unavailable",
+      "<p>Check the server and room code. Races lock once the grid forms.</p>",
+    );
+  }
+}
+function bind(r: Room) {
+  room = r;
+  r.onMessage("snap", snapshot);
+  r.onLeave(async (code) => {
+    if (leaving) return;
+    if (state) $("#fps").textContent = "Reconnecting…";
+    for (let i = 0; i < 15; i++)
+      try {
+        await new Promise((a) => setTimeout(a, 800));
+        bind(await client.reconnect(r.reconnectionToken));
+        if (world) send("loaded");
+        return;
+      } catch {}
+    location.reload();
+  });
+}
+function me(): Driver {
+  return state.drivers.find((p: Driver) => p.id === room.sessionId);
+}
+const clock = (s: number) =>
+  Math.floor(Math.max(0, s) / 60) +
+  ":" +
+  (Math.max(0, s) % 60).toFixed(2).padStart(5, "0");
+function lobby(result = false) {
+  page = result ? "results" : "lobby";
+  let host = room.sessionId === state.host,
+    ready = state.drivers.every((p: Driver) => p.ready && p.online);
+  let rows = state.drivers
+    .map(
+      (p: Driver, i: number) =>
+        '<div class="entry"><em>0' +
+        (i + 1) +
+        "</em><b>" +
+        p.name +
+        (p.id === state.host ? " ★" : "") +
+        "</b><span>" +
+        cars[p.car].name +
+        "</span><strong>" +
+        (result
+          ? p.finish
+            ? clock(p.finish)
+            : "DNF"
+          : !p.online
+            ? "Offline"
+            : p.ready
+              ? "Ready"
+              : "Waiting") +
+        "</strong></div>",
+    )
+    .join("");
+  shell(
+    result ? "Results" : "Starting grid",
+    '<div class="panel"><div class="row"><label>' +
+      routes[state.track] +
+      " / " +
+      state.laps +
+      " LAP" +
+      (state.laps > 1 ? "S" : "") +
+      " • " +
+      state.bots +
+      " BOTS</label>" +
+      button(room.roomId, "copy", "copy", "text") +
+      "</div>" +
+      rows +
+      '</div><div class="line">' +
+      (result
+        ? button("Main menu", "exit")
+        : button(me().ready ? "Unready" : "Ready up", "ready", "check")) +
+      (host
+        ? result
+          ? go("Rematch", "start")
+          : ready
+            ? go("Start race", "start")
+            : "<label>Waiting for ready</label>"
+        : "<label>Waiting for host</label>") +
+      "</div>",
+  );
+}
+let map = "",
+  lastMsg = 0;
+async function snapshot(s: any) {
+  prev = state;
+  state = s;
+  received = performance.now();
+  if (s.phase === "lobby") {
+    pred = undefined;
+    frames.length = 0;
+    $("#fps").textContent = "";
+    if (world) {
+      world.dispose();
+      world = null;
+    }
+    hud.innerHTML = "";
+    lobby();
+    return;
+  }
+  if (s.phase === "results") {
+    if (page !== "results") {
+      racing(false);
+      play("confirmation_001");
+      hud.innerHTML = "";
+      dialog = "";
+      overlay.innerHTML = "";
+      lobby(true);
+    } else lobby(true);
+    return;
+  }
+  if (!world && !loading) {
+    loading = true;
+    page = "grid";
+    show(
+      "<div><label>Loading circuit</label><h2>" +
+        routes[s.track] +
+        "</h2></div>",
+    );
+    track = circuit(s.track);
+    map = mapPath();
+    seq = 0;
+    try {
+      world = await (
+        await import("./view")
+      ).view(track, s.drivers, room.sessionId);
+    } catch (e) {
+      console.error(e);
+      show("<h2>Could not load WebGL</h2>" + button("Back", "exit"));
+      return;
+    }
+    loading = false;
+    page = "race";
+    show("");
+    racing(true);
+    send("loaded");
+  }
+  if (me()?.seq !== seq) {
+    seq = me().seq;
+    lastMsg = received;
+  }
+}
+function mapPath() {
+  let d = "";
+  for (let i = 0; i < track.len; i += 12) {
+    let p = track.pose(i);
+    d += (i ? " L" : "M") + p.x.toFixed(0) + " " + p.z.toFixed(0);
+  }
+  let x = track.path.map((p) => p.x),
+    z = track.path.map((p) => p.z);
+  return (
+    '<svg viewBox="' +
+    [
+      Math.min(...x) - 90,
+      Math.min(...z) - 90,
+      Math.max(...x) - Math.min(...x) + 180,
+      Math.max(...z) - Math.min(...z) + 180,
+    ].join(" ") +
+    '"><path fill="none" stroke="#eee" stroke-width="34" opacity=".72" d="' +
+    d +
+    ' Z"/>'
+  );
+}
+function display(now: number) {
+  let p = me(),
+    list: Driver[] = [...state.drivers].sort(rank),
+    position = list.indexOf(p) + 1;
+  let turn = track.bend(p.d + Math.max(32, p.v * 1.36));
+  let msg =
+    state.phase === "grid"
+      ? "On grid"
+      : state.time < 0
+        ? Math.ceil(-state.time)
+        : state.time < 1
+          ? "GO!"
+          : p.finish
+            ? "Finished • " + clock(p.finish)
+            : p.v < -2
+              ? "Wrong way"
+              : p.slip
+                ? "Low grip"
+                : now - lastMsg < 1400
+                  ? p.event
+                  : p.shield
+                    ? "Rear shield"
+                    : p.charge
+                      ? "Draft to launch"
+                      : p.draft > 0.3
+                        ? "Drafting"
+                        : Math.abs(turn) > 0.009
+                          ? turn > 0
+                            ? "Brake   ››"
+                            : "‹‹   Brake"
+                          : "";
+  let slots = p.slots
+    .map(
+      (n, i) =>
+        '<div style="--c:' +
+        (colors[n] || "#a4aab2") +
+        '"><kbd>' +
+        (i ? "E" : "Q") +
+        "</kbd>" +
+        (n >= 0 ? icon(icons[n]) + items[n] : "Empty") +
+        "</div>",
+    )
+    .join("");
+  let mapDots = list
+    .slice()
+    .reverse()
+    .map((q) => {
+      let a = track.pose(q.d);
+      return (
+        '<circle cx="' +
+        a.x +
+        '" cy="' +
+        a.z +
+        '" r="' +
+        (p === q ? 69 : 45) +
+        '" fill="' +
+        (q === p ? "#ff5725" : "#eee") +
+        '"/>'
+      );
+    })
+    .join("");
+  hud.innerHTML =
+    '<div class="hud ' +
+    (p.boost ? "fast" : "") +
+    '">' +
+    (opt.particles && state.track === 1 ? '<div class="rain"></div>' : "") +
+    '<div class="pos"><strong>' +
+    position +
+    "</strong> / " +
+    list.length +
+    '<div class="board">' +
+    list
+      .map(
+        (q, i) =>
+          '<div class="' +
+          (p === q ? "you" : "") +
+          '">' +
+          (i + 1) +
+          " &nbsp; " +
+          q.name +
+          (q.finish ? " ✓" : "") +
+          "</div>",
+      )
+      .join("") +
+    '</div></div><div class="lap">LAP &nbsp; ' +
+    Math.min(state.laps, p.lap + 1) +
+    " / " +
+    state.laps +
+    "<div>" +
+    clock(p.finish || state.time) +
+    '</div></div><div class="msg">' +
+    msg +
+    "</div>" +
+    map +
+    mapDots +
+    '</svg><div class="slots">' +
+    slots +
+    '</div><div class="speed"><strong>' +
+    Math.round(Math.abs(p.v * 3.6)) +
+    '</strong> KM/H<div style="width:' +
+    clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) +
+    '%"></div></div></div>';
+}
+function popup(key: string) {
+  dialog = key;
+  if (!key) {
+    overlay.innerHTML = "";
+    return;
+  }
+  const line = (k: string, label: string, v: any) =>
+    '<div class="row adjust"><label>' +
+    label +
+    "</label>" +
+    small(k + "minus", "chevron-left") +
+    "<strong>" +
+    v +
+    "</strong>" +
+    small(k + "plus", "chevron-right") +
+    "</div>";
+  const slider = (k: "master" | "music" | "engine" | "effects") =>
+    "<label>" +
+    k +
+    '<input aria-label="' +
+    k +
+    '" data-volume="' +
+    k +
+    '" type="range" min="0" max="100" value="' +
+    Math.round(opt[k] * 100) +
+    '"></label>';
+  let body =
+    key === "settings"
+      ? '<div class="sliders">' +
+        slider("master") +
+        slider("music") +
+        slider("engine") +
+        slider("effects") +
+        "</div>" +
+        line("preset", "Graphics", presets[opt.preset]) +
+        line("scale", "Render scale", Math.round(100 * opt.scale) + "%") +
+        line("cap", "FPS cap", opt.cap) +
+        '<div class="checks">' +
+        [
+          "shadows",
+          "reflections",
+          "textures",
+          "particles",
+          "bloom",
+          "blur",
+          "shake",
+          "fps",
+          "fullscreen",
+        ]
+          .map((k) =>
+            button(
+              (
+                {
+                  blur: "Motion blur",
+                  textures: "High texture filtering",
+                  fps: "FPS display",
+                  shake: "Camera shake",
+                } as any
+              )[k] || k,
+              "set" + k,
+              (
+                k === "fullscreen"
+                  ? document.fullscreenElement
+                  : (opt as any)[k]
+              )
+                ? "check"
+                : "plus",
+            ),
+          )
+          .join("") +
+        "</div>"
+      : key === "help"
+        ? '<div class="instructions">WASD / Arrows · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E · Items<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+          items
+            .map(
+              (n, i) =>
+                '<p style="color:' +
+                colors[i] +
+                '">' +
+                icon(icons[i]) +
+                " " +
+                n +
+                " <span>" +
+                [
+                  "Boost for 2.3 seconds",
+                  "Block pulses from behind for 5 seconds",
+                  "Line up a rival within 110 m to disrupt",
+                  "Drop a low-grip patch lasting 9 seconds",
+                  "Clear disruption and restore speed",
+                  "Follow within 42 m for 0.8 s to launch",
+                ][i] +
+                "</span></p>",
+            )
+            .join("")
+        : key === "credits"
+          ? '<p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Music • Retroracing Menu & Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
+          : go("Resume", "close") +
+            button("Settings", "settings", "settings") +
+            button("Controls", "help", "keyboard") +
+            button("Leave race", "exit", "arrow-left");
+  const a = (document.activeElement as HTMLElement)?.dataset.a;
+  overlay.innerHTML =
+    '<div class="modal panel"><h3>' +
+    (key === "help" ? "Controls" : key === "pause" ? "Race options" : key) +
+    "</h3>" +
+    body +
+    button("Close", "close", "arrow-left", "text") +
+    "</div>";
+  if (a) overlay.querySelector<HTMLElement>('[data-a="' + a + '"]')?.focus();
+}
+function update() {
+  save();
+  mix();
+  world?.configure();
+  popup("settings");
+}
+document.oninput = (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.id === "driver") {
+    name = el.value.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 14);
+    localStorage.driver = name;
+  }
+  if (el.dataset.volume) {
+    (opt as any)[el.dataset.volume] = +el.value / 100;
+    save();
+    mix();
+  }
+};
+function act(a: string) {
+  unlock();
+  play();
+  let dir = a.endsWith("minus") || a === "prev" ? -1 : 1;
+  if (a === "exit") {
+    leaving = true;
+    room?.leave();
+    location.reload();
+    return;
+  }
+  if (a === "audio") {
+    opt.master = opt.master ? 0 : 0.74;
+    mix();
+    save();
+    $(".tools").outerHTML = tools();
+    return;
+  }
+  if (["credits", "help", "settings", "pause"].includes(a)) {
+    popup(a);
+    return;
+  }
+  if (a === "close") {
+    popup("");
+    return;
+  }
+  if (dialog === "settings") {
+    if (a === "setfullscreen") {
+      (document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+      ).then(update);
+      return;
+    }
+    if (a.startsWith("set")) {
+      let k = a.slice(3);
+      (opt as any)[k] = !(opt as any)[k];
+      if (!["shake", "fps"].includes(k)) opt.preset = 4;
+    }
+    if (a.startsWith("scale")) {
+      opt.scale = clamp(
+        Math.round((opt.scale + 0.05 * dir) * 20) / 20,
+        0.5,
+        1.5,
+      );
+      opt.preset = 4;
+    }
+    if (a.startsWith("preset"))
+      Object.assign(
+        opt,
+        quality(mod((opt.preset === 4 ? 1 : opt.preset) + dir, 4)),
+      );
+    if (a.startsWith("cap")) opt.cap = clamp(opt.cap + 30 * dir, 30, 240);
+    update();
+    return;
+  }
+  if (a === "back") {
+    if (page === "menu") title();
+    else if (page === "select" || page === "code") garage();
+    else menu();
+  }
+  if (a === "menu") {
+    play("rev", 0, 1, 0.32);
+    menu();
+  }
+  if (a.startsWith("mode")) {
+    mode = a[4];
+    bots = mode === "0" ? 7 : 0;
+    garage();
+  }
+  if (a === "choose") {
+    name = name || "Driver";
+    if (mode === "3") codeEntry();
+    else if (mode === "4") join();
+    else select();
+  }
+  if (a === "prev" || a === "next") {
+    if (page === "garage") {
+      car = mod(car + dir, 8);
+      garage();
+    } else {
+      course = mod(course + dir, 5);
+      select();
+    }
+  }
+  if (a.startsWith("laps")) {
+    laps = clamp(laps + dir, 1, 10);
+    select();
+  }
+  if (a.startsWith("bots")) {
+    bots = clamp(bots + dir, mode === "0" ? 1 : 0, 7);
+    select();
+  }
+  if (a === "host") join();
+  if (a === "connect") {
+    let code = ($("#code") as HTMLInputElement).value.trim().toUpperCase();
+    if (code) join(code);
+  }
+  if (a === "copy")
+    navigator.clipboard?.writeText(room.roomId).then(() => {
+      $("[data-a=copy]").textContent = "Copied";
+      old = "";
+    });
+  if (a === "ready" || a === "start") send(a);
+}
+document.onclick = (e) => {
+  let a = (e.target as HTMLElement).closest("button")?.dataset.a;
+  if (a) act(a);
+};
+function nav(k: string) {
+  if (
+    !dialog &&
+    page === "title" &&
+    k === "Enter" &&
+    document.activeElement === document.body
+  ) {
+    act("menu");
+    return;
+  }
+
+  if (k === "Escape") {
+    if (dialog) act("close");
+    else if (page === "race") act("pause");
+    else if (!state && page !== "title") act("back");
+    return;
+  }
+  const root = dialog ? overlay : main;
+  const buttons = Array.from(
+    root.querySelectorAll<HTMLElement>("button,input"),
+  );
+  let i = buttons.indexOf(document.activeElement as HTMLElement);
+  if (k === "Enter") {
+    const focus =
+      i >= 0 && buttons[i].tagName === "BUTTON"
+        ? buttons[i]
+        : root.querySelector<HTMLElement>(
+            ".primary,[data-a=ready],.stack button,[data-a=close]",
+          ) || buttons[0];
+    focus?.click();
+    return;
+  }
+  if (
+    !dialog &&
+    ["garage", "select"].includes(page) &&
+    ["ArrowLeft", "ArrowRight"].includes(k) &&
+    !buttons[i]?.dataset.a?.match(/(laps|bots)/)
+  ) {
+    act(k === "ArrowLeft" ? "prev" : "next");
+    return;
+  }
+  if (
+    dialog === "settings" &&
+    buttons[i] instanceof HTMLInputElement &&
+    ["ArrowLeft", "ArrowRight"].includes(k)
+  ) {
+    const el = buttons[i] as HTMLInputElement;
+    el.value = String(+el.value + (k === "ArrowRight" ? 5 : -5));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (buttons.length)
+    buttons[
+      mod(
+        i + (["ArrowDown", "ArrowRight"].includes(k) ? 1 : -1),
+        buttons.length,
+      )
+    ].focus();
+}
+addEventListener("keydown", (e) => {
+  keys.add(e.code);
+  if (e.repeat) return;
+  if (
+    e.target instanceof HTMLInputElement &&
+    e.key !== "Enter" &&
+    e.key !== "Escape" &&
+    e.target.type !== "range"
+  )
+    return;
+  if (page !== "race" || dialog || e.key === "Escape") {
+    if (e.key.startsWith("Arrow") || ["Escape", "Enter"].includes(e.key)) {
+      e.preventDefault();
+      nav(e.key);
+    }
+    return;
+  }
+  if (e.code === "KeyQ" || e.code === "KeyE")
+    send("use", e.code === "KeyQ" ? 0 : 1);
+  if (e.code === "KeyR") send("reset");
+});
+addEventListener("keyup", (e) => keys.delete(e.code));
+onblur = () => keys.clear();
+let held: boolean[] = [],
+  rear = false;
+setInterval(() => {
+  let pad = navigator.getGamepads?.()?.[0],
+    pressed = (i: number) => !!pad?.buttons[i]?.pressed,
+    edge = (i: number) => pressed(i) && !held[i];
+  if (page === "race" && !dialog) {
+    if (edge(4)) send("use", 0);
+    if (edge(5)) send("use", 1);
+    if (edge(1)) send("reset");
+    if (edge(9)) nav("Escape");
+    let key = (a: string, b: string) => +(keys.has(a) || keys.has(b)),
+      axis = pad?.axes[0] || 0;
+    rear = keys.has("KeyC") || pressed(3);
+    input = {
+      turn:
+        Math.abs(axis) > 0.11
+          ? axis
+          : key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
+      gas: pad?.buttons[7]?.value || key("KeyW", "ArrowUp"),
+      brake: pad?.buttons[6]?.value || key("KeyS", "ArrowDown"),
+      drift: keys.has("Space") || pressed(0),
+    };
+  } else {
+    input = blank();
+    [0, 1, 12, 13, 14, 15].forEach((j, i) => {
+      if (edge(j))
+        nav(
+          [
+            "Enter",
+            "Escape",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+          ][i],
+        );
+    });
+  }
+  held = pad?.buttons.map((b) => b.pressed) || [];
+  if (state?.phase === "race") send("drive", input);
+}, 33);
+let lastHUD = 0,
+  frames: number[] = [],
+  pred: Driver | undefined;
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  if (!world || page !== "race" || now - last < 1000 / opt.cap - 0.6) return;
+  let dt = Math.min(0.1, (now - last) / 1000);
+  frames.push(now - last);
+  if (frames.length > 200) frames.shift();
+  last = now;
+  let age = clamp((now - received) / 1000, 0, 0.12);
+  const drivers = state.drivers.map((p: Driver, i: number) => {
+    let q = { ...p },
+      a = prev?.drivers[i];
+    if (state.phase === "race" && !p.finish) {
+      if (p.id === room.sessionId) {
+        move(q, input, track, age);
+        if (pred && Math.abs(pred.d - q.d) < 6) {
+          move(pred, input, track, dt);
+          const w = Math.min(1, dt * 12);
+          q.d = pred.d + (q.d - pred.d) * w;
+          q.x = pred.x + (q.x - pred.x) * w;
+        }
+        pred = q;
+      } else if (a) {
+        let w = clamp(age * 15, 0, 1);
+        q.d = a.d + (p.d - a.d) * w;
+        q.x = a.x + (p.x - a.x) * w;
+      }
+    }
+    return q;
+  });
+  world.render({ ...state, drivers }, dt, rear);
+  if (now - lastHUD > 48) {
+    lastHUD = now;
+    display(now);
+    sound(me(), state.drivers, state.time, input.gas);
+    $("#fps").textContent = opt.fps
+      ? Math.round(
+          1000 /
+            (frames.slice(-20).reduce((a, b) => a + b, 0) /
+              Math.min(20, frames.length)),
+        ) + " FPS"
+      : "";
+  }
+}
+async function preview(i: number) {
+  const { view } = await import("./view"),
+    { racer } = await import("./shared");
+  world?.dispose();
+  let t = circuit(i % 5),
+    p = racer("a", "Me", i, 0);
+  p.d = [35, 30, 1380, 300, 4090][i % 5];
+  p.x = 0;
+  let w = await view(t, [p], "a");
+  main.style.display = "none";
+  for (let i = 0; i < 4; i++) {
+    await w.ready();
+    w.render({ drivers: [p], drops: [], patches: [] }, 0.033, false);
+  }
+  (window as any).prevWorld?.dispose();
+  (window as any).prevWorld = w;
+}
+if (import.meta.env.VITE_TEST)
+  (window as any).race = {
+    preview,
+    frames,
+    get: () => state,
+    code: () => room?.roomId,
+    connect: (n: string, c: number, k: string, b = 0) => {
+      name = n;
+      car = c;
+      laps = 1;
+      bots = b;
+      join(k);
+    },
+    drop: () => room.connection.close(4001),
+  };
+title();
+requestAnimationFrame(frame);
+fetch(endpoint.replace(/^ws/, "http") + "/health")
+  .then((r) => {
+    online = r.ok;
+    if (page === "title") title();
+  })
+  .catch(() => {});

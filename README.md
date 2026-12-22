@@ -1,0 +1,61 @@
+# Apex Riot
+
+Desktop combat racer. Requires Node 22.12+ or Node 24, npm and a desktop browser with WebGL 2 and Ogg Vorbis support. Chrome or Edge recommended. This is a standalone project in a workspace that began empty.
+
+## Local play
+
+Unzip, open a terminal at the package.json directory and run
+
+```sh
+npm ci
+npm start
+```
+
+Open http://localhost:2567. The included dist/ is ready. All modes use the local authoritative server, so keep the terminal open. No asset CDNs, paid accounts or external game services are needed. To rebuild from TypeScript run `npm run build` before starting. Use `npx tsc --noEmit` to type-check.
+
+Press **Start engine**, pick Bot race, choose a car, enter a driver name, select a course and lap count, then Continue. Press **Ready up** and **Start race**. Practice has no opponents. For the shortest session set one lap. Bot race defaults to seven AI. Esc opens race options while the competition continues. On the results screen the host can open a rematch lobby with the same settings. Everyone readies again.
+
+## Drive
+
+|Action|Keyboard|Standard gamepad|
+|---|---|---|
+|Steer|A / D or arrows|Left stick|
+|Accelerate / brake, then reverse|W / S or arrows|RT / LT|
+|Drift|Space|A|
+|Rear view|C|Y|
+|Recover on course|R|B|
+|Items|Q / E|LB / RB|
+|Options|Esc|Start|
+|Menu|Arrow keys, Enter, Esc, mouse|D-pad, A, B|
+
+Use the keyboard to enter names and join codes. Click the speaker to mute. Settings are local to the browser. For low-end devices choose Low or reduce render scale. Custom appears after manual changes.
+
+The cars follow the road tangent with lateral steering, curvature forces, grip loss, braking, drift and mass-weighted contact. Steer into bends early. Brake when a warning appears. Staying on the throttle without steering will send you into the outside barrier. Reset moves you back to a 25 m recovery mark. Reverse travel triggers the wrong-way message. Each lap requires all 20 gates. The HUD shows lap progress, standings, clock, map, slots and speed.
+
+|Item|Use and counterplay|
+|---|---|
+|Surge|2.3 seconds of thrust. Save for exits.|
+|Aegis|Block pulses from behind for 5 seconds. Wait for the blue field to expire before firing.|
+|Pulse|Aim down a lane within 110 m. The nearest rival in line loses speed. Change lanes or shield.|
+|Slick|Place a visible low-grip zone for 9 seconds. Dodge the purple disc or repair.|
+|Repair|Recover grip, end stun and restore forward speed.|
+|Slingshot|Activate, then follow a rival within 4–42 m for 0.8 seconds to launch. Break the tow by changing lanes.|
+
+Items share a 0.6 second cooldown. On Metro take the right lane before the orange median at 4.24 km for a narrow boost route. The lanes merge at 4.53 km before the next gate.
+
+## Host for friends
+
+**One server, simplest deployment.** Use a Node web service that supports persistent WebSockets, for example a Render Web Service. Commit this directory including public/, package.json and package-lock.json to a private repository you control. Exclude node_modules, attachments and ZIPs. In Render create a Web Service from that repository, select Node, set build command `npm ci && npm run build`, start command `npm start`, health check path `/health`, one instance and Node 24. Leave VITE_SERVER and TEST_RATE unset. Allow the provider to set PORT. The process binds 0.0.0.0. Open the resulting HTTPS URL. A sleeping host may need a warm-up visit.
+
+**Separate static host.** Run the same Node service above. Set `VITE_SERVER=wss://your-server.example` in the static hosting build environment. Build with `npm ci && npm run build`. Publish the contents of dist/ at the root of the static HTTPS domain. Keep the server running. If reverse proxying, route all requests including /matchmake, /health and WebSocket upgrade paths to Node and preserve the Host, Upgrade and Connection headers. Use TLS and allow long-lived connections. A static upload alone cannot run a race. Do not use a Cloud workspace preview for sharing with friends.
+
+**Two networks.** Both drivers open the same deployed client URL, select Start engine and choose names and cars in their garages. Driver one selects Create room, sets laps, course and optional bots, and creates the room. Share the six-character code shown beside the copy icon. Driver two selects Join by code, chooses a car, types the code and clicks Join. Both click Ready up. The host clicks Start race. Quick join instead matches open public lobbies and creates one when needed. Host settings on a new public lobby default to Breakwater, 3 laps, no bots on a fresh visit.
+
+The server accepts up to eight human seats. Bot fill is limited by remaining grid space. In-progress joins are rejected. A dropped connection has a 30-second reservation after disconnect detection. Leave the tab open to reconnect. Reloading loses its in-memory token. Intentional leaving transfers host to a connected human. Session state is memory-only. One server instance is required. Rooms are for friends, with no accounts, durable results or public moderation. Do not enable TEST_RATE on a public host.
+
+## Source and checks
+
+- src/shared.ts contains tuning, arc-length tracks, handling and AI line following.
+- server.ts owns timing, validated inputs, combat, item claims, laps and results. Fixed 30 Hz updates, snapshots at 15 Hz during play. src/main.ts predicts and corrects the local car and interpolates remote cars.
+- src/view.ts builds one Babylon scene per selected course. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
+- See [verification](VERIFY.md) and [asset ledger](public/CREDITS.txt).
