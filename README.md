@@ -46,11 +46,11 @@ Steer into bends early. Brake when a warning appears. Staying on the throttle wi
 |---|---|
 |Surge|2.3 seconds of thrust. Save for exits.|
 |Aegis|Block Pulse from either direction for 5 seconds. Wait for the blue field to expire before firing.|
-|Pulse|Fire forward or backward. Pulse homes on a rival up to 200 m away, committing to its trajectory for the final 32 m. A red warning signals an approaching Pulse. A hit flashes the screen and stops the target for one second. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
+|Pulse|Fire forward or backward. Pulse homes on a rival up to 200 m away, committing to its trajectory for the final 24 m. A red warning signals an approaching Pulse. A hit flashes the screen and stops the target for one second. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
 |Slick|Throw a purple pod behind you, or ahead using ↑. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
 |Repair|Restore full health, recover grip, end stun and restore forward speed.|
 |Slingshot|Arm for 10 s. Follow in a rival’s lane at a gap of 4–42 m. Fill the yellow meter with 0.8 s of drafting to launch a 3.4 s boost. Requires a rival.|
-|Lightning|Three strikes hit one spot 65 m ahead or behind at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 5.5 s. Any rival entering slows and experiences a screen fade for one second once per field. Steer around it or clear it on a ramp.|
+|Lightning|Three visible bolts strike one zone 200 m ahead or behind at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 7 s. Any rival entering slows and experiences a screen fade for one second once per field. Steer around it or clear it on a ramp.|
 |Vault|Leap over hazards and traffic. Wait for the tyres to touch down before jumping again.|
 |Repulsor|Knock rivals within 22 m sideways in the selected direction. Aegis blocks the shock.|
 

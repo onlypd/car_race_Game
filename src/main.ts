@@ -870,7 +870,7 @@ function popup(key: string) {
                   "Throw behind or ↑ ahead · lasts 9 s",
                   "Restore 100 HP, grip and speed",
                   "Follow 4–42 m behind for 0.8 s to launch",
-                  "3 strikes at 65 m • 5.5 s field · 1 s slow and fade",
+                  "3 strikes at 200 m • 7 s field · 1 s slow and fade",
                   "Vault over hazards and traffic",
                   "Scatter rivals within 22 m",
                 ][i] +

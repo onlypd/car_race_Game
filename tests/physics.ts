@@ -231,12 +231,12 @@ for (const dir of [-1, 1]) {
 }
 {
   const a = driver("caster", 1, 1, t.len - 10),
-    b = driver("victim", 1, 1, 55),
-    late = driver("late", 1, -6, 55);
+    b = driver("victim", 1, 1, 190),
+    late = driver("late", 1, -6, 190);
   const c = new Combat();
   a.slots = [6, -1];
   c.use(a, 0);
-  close(c.storms[0].d, a.d + 65);
+  close(c.storms[0].d, a.d + 200);
   const advance = (n: number) => {
     while (n--) c.step([a, b, late], t.len, dt);
   };
@@ -255,7 +255,9 @@ for (const dir of [-1, 1]) {
   advance(1);
   close(late.slow, 1);
   assert.equal(a.hits, 2);
-  advance(280);
+  advance(358);
+  assert.equal(c.storms.length, 1);
+  advance(2);
   assert.equal(c.storms.length, 0);
   assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
 }
@@ -331,7 +333,7 @@ console.log("96 outside barrier recoveries with held throttle passed");
   use(2, true);
   assert(rear.stun > 0 && ahead.stun === 0 && p.slots[2] === -1);
   use(1, true);
-  close(game.combat.storms[0].d, 35);
+  close(game.combat.storms[0].d, -100);
   use(0);
   move(p, drive, t, 0.3);
   assert(p.air && p.lift > 2);
@@ -389,4 +391,19 @@ console.log("96 outside barrier recoveries with held throttle passed");
   assert.equal(p.hp, 100);
   assert.equal(p.wreck, 0);
   console.log("199 m Pulse, freeze, wreck, recovery and Repair passed");
+}
+// A distant rival accelerating around a bend and drifting out to the rail.
+for (const dir of [-1, 1]) {
+  const a = driver("shooter", 0, -7, t.len - 100),
+    b = driver("rival", 1, 3, a.d + dir * 200, 72);
+  const c = new Combat();
+  a.slots = [2];
+  c.use(a, 0, dir < 0);
+  for (let i = 0; i < 76 && !a.hits; i++) {
+    b.side = b.x < 8 ? 20 : 0;
+    c.step([a, b], t.len, dt);
+    b.x = Math.min(8, b.x + b.side * dt);
+    b.d += (b.v + dir * 8) * dt;
+  }
+  assert.equal(a.hits, 1, "200 m moving target, direction " + dir);
 }

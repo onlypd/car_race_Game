@@ -251,9 +251,31 @@ export function effects(
   });
   const oil: { orb: Mesh; pool: Mesh }[] = [];
   const shots: { head: Mesh; tail: Mesh }[] = [];
+  const crimson = decal("crimson pulse", (c) => {
+    const glow = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+    for (const [stop, color] of [
+      [0, "#fff1ed"],
+      [0.19, "#ff4664"],
+      [0.42, "#a1002c"],
+      [0.68, "#ee003b"],
+      [0.74, "#ffb8bb"],
+      [0.78, "#ff0038"],
+      [1, "#d1003000"],
+    ] as const)
+      glow.addColorStop(stop, color);
+    c.fillStyle = glow;
+    c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = "#fff2e4";
+    c.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.arc(128, 128, 78, i * 2.094, i * 2.094 + 1.25);
+      c.stroke();
+    }
+  });
   function projectile() {
-    const head = M.CreatePolyhedron("bolt", { type: 1, size: 0.47 }, s);
-    head.material = white;
+    const head = plane("pulse orb", 3.25, 3.25, crimson);
+    head.billboardMode = Mesh.BILLBOARDMODE_ALL;
     const tail = M.CreateCylinder(
       "tail",
       { height: 9, diameterTop: 0.45, diameterBottom: 0.02, tessellation: 6 },
@@ -371,7 +393,7 @@ export function effects(
       fields.push(plane("shock zone", 7.3, 7.3, clouds));
     fields.forEach((field, i) => {
       const storm = storms[i];
-      field.setEnabled(!!storm && near(storm.d) < 165);
+      field.setEnabled(!!storm && near(storm.d) < lightningTiming.range + 100);
       if (!field.isEnabled()) return;
       const { d, x, age, strikes } = storm;
       field.position = xyz(d, x, 0.11);
@@ -379,8 +401,7 @@ export function effects(
       field.scaling.setAll(
         strikes < lightningTiming.count ? 0.69 + 0.12 * Math.sin(now * 20) : 1,
       );
-      if (!strikes || age - (strikes - 1) * lightningTiming.interval > 0.19)
-        return;
+      if (!strikes) return;
       // Forked lightning runs from the road to the clouds in world space.
       const h = t.pose(d).h;
       const right = new V(Math.cos(h), 0, -Math.sin(h));
@@ -388,24 +409,28 @@ export function effects(
         const w = right.scale(width);
         quad(a.add(w), a.subtract(w), b.subtract(w), b.add(w), color, alpha);
       }
-      let a = field.position;
-      for (let j = 1; j <= 19; j++) {
-        const jitter =
-          Math.sin(13 * j + strikes * 5 + Math.floor(now * 22)) * 1.12;
-        const b = xyz(
-          d + Math.sin(j),
-          x + jitter + (strikes - 2) * j * 0.19,
-          j * 1.46,
-        );
-        segment(a, b, 0.31, blue, 0.48);
-        segment(a, b, 0.093, white, 1);
-        if (j % 4 === 0) {
-          const c = b.add(right.scale(jitter * 2 + 1));
-          c.y -= 1;
-          segment(b, c, 0.046, white, 0.95);
-          segment(c, c.add(new V(0.4, -2, 0)), 0.026, blue, 0.96);
+      // Each strike leaves a distinct conducting path until the field expires.
+      for (let strike = 1; strike <= strikes; strike++) {
+        const fresh = age - (strike - 1) * lightningTiming.interval < 0.19;
+        const strength = fresh ? 1.5 : 0.84 + 0.12 * Math.sin(now * 7 + strike);
+        let a = xyz(d, x + (strike - 2) * 1.7, 0.12);
+        for (let j = 1; j <= 16; j++) {
+          const jitter =
+            Math.sin(13 * j + strike * 5 + Math.floor(now * 9)) * 0.85;
+          const b = xyz(
+            d + Math.sin(j),
+            x + jitter + (strike - 2) * (1.7 + j * 0.22),
+            j * 1.8,
+          );
+          segment(a, b, 0.39 * strength, blue, 0.6);
+          segment(a, b, 0.14 * strength, white, 1);
+          if (j % 4 === 0) {
+            const fork = b.add(right.scale(jitter * 2 + 1));
+            fork.y -= 1;
+            segment(b, fork, 0.063, white, 0.9);
+          }
+          a = b;
         }
-        a = b;
       }
     });
   }
@@ -663,7 +688,7 @@ export function effects(
       if (!visible) return;
       const d = b.d + b.speed * Math.min(age, b.ttl),
         x = b.x + b.side * age;
-      head.position = xyz(d, x, 1);
+      head.position = xyz(d, x, 1.32);
       const tint = signs[2].solid.emissiveColor;
       let left = xyz(d, x - 0.2, 1),
         right = xyz(d, x + 0.2, 1);
@@ -682,7 +707,8 @@ export function effects(
         left = l;
         right = r;
       }
-      head.rotation.y = now * 23;
+      head.rotation.z = now * 5;
+      head.scaling.setAll(1 + 0.06 * Math.sin(now * 14));
       tail.position = xyz(
         d - 4.5 * b.direction,
         x - (4.5 * b.side) / Math.abs(b.speed),

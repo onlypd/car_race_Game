@@ -46,7 +46,12 @@ export type Storm = {
   affected: string[];
 };
 export const pulseRange = 200;
-export const lightningTiming = { interval: 0.28, count: 3, field: 5.5 };
+export const lightningTiming = {
+  interval: 0.28,
+  count: 3,
+  field: 7,
+  range: 200,
+};
 export function targetFor(
   p: Driver,
   drivers: Driver[],
@@ -86,7 +91,7 @@ export function incomingPulse(p: Driver, bolts: Bolt[], length: number) {
     const eta = gap / closing;
     if (eta > Math.min(0.85, b.ttl)) return false;
     return (
-      (b.target === p.id && gap > 32) ||
+      (b.target === p.id && gap > 24) ||
       Math.abs(p.x - b.x + (p.side - b.side) * eta) <= 1.65
     );
   });
@@ -209,7 +214,7 @@ export class Combat {
       case 6:
         this.storms.push({
           x: p.x,
-          d: p.d + (backward ? -65 : 65),
+          d: p.d + (backward ? -1 : 1) * lightningTiming.range,
           owner: p.id,
           age: 0,
           strikes: 0,
@@ -284,16 +289,21 @@ export class Combat {
         (q) => q.id === b.target && q.online && !q.finish,
       );
       if (target) {
-        b.speed = target.v + 160 * b.direction;
         const distance = gapOnTrack(target.d - b.d, length) * b.direction;
-        const eta = clamp(
-          distance / Math.max(50, Math.abs(b.speed - target.v)),
-          step,
-          0.36,
+        // Track progress can exceed wheel speed on the inside of a bend.
+        // Recover lost ground without extending the launch radius or lifetime.
+        const closing = clamp(
+          distance / Math.max(step, b.ttl - 0.05),
+          160,
+          230,
         );
-        // Commit to the intercept for the final stretch so a late swerve can evade it.
-        if (distance > 32 || b.ttl === pulseRange / 160)
-          b.side = clamp((target.x - b.x) / eta + target.side, -42, 42);
+        b.speed = target.v + closing * b.direction;
+        const eta = clamp(distance / closing, step, 0.22);
+        // Aim within the rails and keep the final 24 m dodgeable.
+        if (distance > 24 || b.ttl === pulseRange / 160) {
+          const intercept = clamp(target.x + target.side * eta, -8, 8);
+          b.side = clamp((intercept - b.x) / eta, -48, 48);
+        }
       }
       const travel = step * b.speed * b.direction;
       let victim: Driver | undefined,
