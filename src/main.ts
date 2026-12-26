@@ -12,14 +12,16 @@ import {
   items,
   move,
   rank,
+  racer,
   routes,
   Track,
   clamp,
   mod,
 } from "./shared";
-import { icon, icons } from "./icons";
+import { icon, badge } from "./icons";
 import { settings as opt, quality, presets, save } from "./config";
-import { play, racing, unlock, sound, mix } from "./audio";
+import type { Burst } from "./combat";
+import { effectsAudio, play, racing, unlock, sound, mix } from "./audio";
 import "./style.css";
 const $ = (s: string) => document.querySelector(s) as HTMLElement,
   main = $("main"),
@@ -123,6 +125,9 @@ function shell(title: string, html: string) {
       "</article><footer>" +
       (state ? button("Leave", "exit", "arrow-left", "text") : back()) +
       button("Controls", "help", "keyboard", "text") +
+      (page === "lobby" || page === "menu"
+        ? '<span class="playing">' + icon("disc-3") + " Overdrive</span>"
+        : "") +
       "</footer>",
   );
 }
@@ -325,6 +330,9 @@ function lobby(result = false) {
       button(room.roomId, "copy", "copy", "text") +
       "</div>" +
       rows +
+      (result
+        ? `<div class="report"><b>${me().hits} hits</b><b>${me().blocks} blocks</b><b>${Math.round(me().driftMetres)} m drift</b><b>${Math.round(me().hardest * 3.6)} km/h peak Δv</b></div>`
+        : "") +
       '</div><div class="line">' +
       (result
         ? button("Main menu", "exit")
@@ -339,13 +347,20 @@ function lobby(result = false) {
       "</div>",
   );
 }
+const pending: Burst[] = [];
 let map = "",
   lastMsg = 0;
 async function snapshot(s: any) {
   prev = state;
   state = s;
   received = performance.now();
+  if (s.phase === "race" && s.bursts?.length) {
+    pending.push(...s.bursts);
+    if (pending.length > 64) pending.splice(0, pending.length - 64);
+    effectsAudio(s.bursts, me(), track.len);
+  }
   if (s.phase === "lobby") {
+    pending.length = 0;
     pred = undefined;
     frames.length = 0;
     $("#fps").textContent = "";
@@ -459,69 +474,86 @@ function display(now: number) {
         '"><kbd>' +
         (i ? "E" : "Q") +
         "</kbd>" +
-        (n >= 0 ? icon(icons[n]) + items[n] : "Empty") +
+        (n >= 0 ? badge(n) + items[n] : "Empty") +
         "</div>",
     )
     .join("");
-  let mapDots = list
-    .slice()
-    .reverse()
-    .map((q) => {
-      let a = track.pose(q.d);
-      return (
-        '<circle cx="' +
-        a.x +
-        '" cy="' +
-        a.z +
-        '" r="' +
-        (p === q ? 69 : 45) +
-        '" fill="' +
-        (q === p ? "#ff5725" : "#eee") +
-        '"/>'
-      );
-    })
-    .join("");
-  hud.innerHTML =
-    '<div class="hud ' +
-    (p.boost ? "fast" : "") +
-    '">' +
-    (opt.particles && state.track === 1 ? '<div class="rain"></div>' : "") +
-    '<div class="pos"><strong>' +
-    position +
-    "</strong> / " +
-    list.length +
-    '<div class="board">' +
+  if (!hud.firstElementChild) {
+    hud.innerHTML = `<div class="hud"><div class="weather"></div>
+      <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
+      <div class="lap"><span></span><div></div></div>
+      <div class="msg"></div>
+      ${map}${state.drivers.map((q: Driver) => `<circle r="${q === p ? 69 : 45}" fill="${q === p ? "#ff5725" : "#fff"}"/>`).join("")}</svg>
+      <div class="slots"></div>
+      <div class="speed"><span></span><strong></strong> KM/H<div></div></div>
+      <div class="statusbar"></div>
+    </div>`;
+  }
+  const text = (sel: string, v: string) => {
+    const el = $(sel);
+    if (el.textContent !== v) el.textContent = v;
+  };
+  const html = (sel: string, v: string) => {
+    const el = $(sel);
+    if (el.dataset.content !== v) {
+      el.innerHTML = v;
+      el.dataset.content = v;
+    }
+  };
+  $(".hud").classList.toggle("fast", !!p.boost);
+  $(".weather").classList.toggle("rain", opt.particles && state.track === 1);
+  text(".pos strong", String(position).padStart(2, "0"));
+  html(
+    ".board",
     list
       .map(
         (q, i) =>
-          '<div class="' +
-          (p === q ? "you" : "") +
-          '">' +
-          (i + 1) +
-          " &nbsp; " +
-          q.name +
-          (q.finish ? " ✓" : "") +
-          "</div>",
+          `<div class="${p === q ? "you" : ""}">${i + 1} &nbsp; ${q.name}${q.finish ? " ✓" : ""}</div>`,
       )
-      .join("") +
-    '</div></div><div class="lap">LAP &nbsp; ' +
-    Math.min(state.laps, p.lap + 1) +
-    " / " +
-    state.laps +
-    "<div>" +
-    clock(p.finish || state.time) +
-    '</div></div><div class="msg">' +
-    msg +
-    "</div>" +
-    map +
-    mapDots +
-    '</svg><div class="slots">' +
-    slots +
-    '</div><div class="speed"><strong>' +
-    Math.round(Math.abs(p.v * 3.6)) +
-    '</strong> KM/H<div style="width:' +
-    clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) +
-    '%"></div></div></div>';
+      .join(""),
+  );
+  text(".lap span", `LAP   ${Math.min(state.laps, p.lap + 1)} / ${state.laps}`);
+  text(".lap div", clock(p.finish || state.time));
+  text(".msg", String(msg));
+  hud.querySelectorAll("circle").forEach((el, i) => {
+    const q = track.pose(state.drivers[i].d);
+    el.setAttribute("cx", q.x.toFixed(1));
+    el.setAttribute("cy", q.z.toFixed(1));
+  });
+  html(".slots", slots);
+  $(".slots").style.setProperty("--cd", (100 * p.cd) / 0.6 + "%");
+  text(".speed strong", Math.round(Math.abs(p.v * 3.6)).toString());
+  text(
+    ".speed span",
+    p.v < 0
+      ? "R"
+      : p.v < 0.5
+        ? "N"
+        : String(1 + Math.floor(Math.abs(p.v) / 18)),
+  );
+  $(".speed div").style.width =
+    clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) + "%";
+  const status = p.hit
+    ? `Impact · ${(p.impact * 3.6).toFixed(0)} km/h Δv`
+    : p.slip
+      ? `Slip · ${p.slip.toFixed(1)} s`
+      : p.shield
+        ? `Aegis · ${p.shield.toFixed(1)} s`
+        : p.boost
+          ? `${p.tow ? "Slingshot" : "Surge"} · ${p.boost.toFixed(1)} s`
+          : p.charge
+            ? `Tow · ${Math.round(Math.min(1, p.draft / 0.8) * 100)}%`
+            : p.drifting
+              ? `Drift · ${Math.round(p.driftMetres)} m`
+              : "";
+  text(".statusbar", status);
+  $(".statusbar").style.color = p.hit
+    ? "#ff9473"
+    : p.slip
+      ? colors[3]
+      : p.shield
+        ? colors[1]
+        : colors[0];
 }
 function popup(key: string) {
   dialog = key;
@@ -570,6 +602,7 @@ function popup(key: string) {
           "blur",
           "shake",
           "fps",
+          "adaptive",
           "fullscreen",
         ]
           .map((k) =>
@@ -579,6 +612,7 @@ function popup(key: string) {
                   blur: "Motion blur",
                   textures: "High texture filtering",
                   fps: "FPS display",
+                  adaptive: "Dynamic resolution",
                   shake: "Camera shake",
                 } as any
               )[k] || k,
@@ -602,15 +636,15 @@ function popup(key: string) {
                 '<p style="color:' +
                 colors[i] +
                 '">' +
-                icon(icons[i]) +
+                badge(i) +
                 " " +
                 n +
                 " <span>" +
                 [
                   "Boost for 2.3 seconds",
                   "Block pulses from behind for 5 seconds",
-                  "Line up a rival within 110 m to disrupt",
-                  "Drop a low-grip patch lasting 9 seconds",
+                  "Fire ahead • steer to lead the shot",
+                  "Throw behind • 9 seconds on the road",
                   "Clear disruption and restore speed",
                   "Follow within 42 m for 0.8 s to launch",
                 ][i] +
@@ -618,7 +652,7 @@ function popup(key: string) {
             )
             .join("")
         : key === "credits"
-          ? '<p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Music • Retroracing Menu & Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
+          ? '<p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
           : go("Resume", "close") +
             button("Settings", "settings", "settings") +
             button("Controls", "help", "keyboard") +
@@ -687,7 +721,7 @@ function act(a: string) {
     if (a.startsWith("set")) {
       let k = a.slice(3);
       (opt as any)[k] = !(opt as any)[k];
-      if (!["shake", "fps"].includes(k)) opt.preset = 4;
+      if (!["shake", "fps", "adaptive"].includes(k)) opt.preset = 4;
     }
     if (a.startsWith("scale")) {
       opt.scale = clamp(
@@ -890,6 +924,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   if (!world || page !== "race" || now - last < 1000 / opt.cap - 0.6) return;
   let dt = Math.min(0.1, (now - last) / 1000);
+  world.frameTime(now - last);
   frames.push(now - last);
   if (frames.length > 200) frames.shift();
   last = now;
@@ -900,7 +935,11 @@ function frame(now: number) {
     if (state.phase === "race" && !p.finish) {
       if (p.id === room.sessionId) {
         move(q, input, track, age);
-        if (pred && Math.abs(pred.d - q.d) < 6) {
+        if (
+          pred &&
+          pred.contacts === q.contacts &&
+          Math.abs(pred.d - q.d) < 6
+        ) {
           move(pred, input, track, dt);
           const w = Math.min(1, dt * 12);
           q.d = pred.d + (q.d - pred.d) * w;
@@ -908,30 +947,54 @@ function frame(now: number) {
         }
         pred = q;
       } else if (a) {
-        let w = clamp(age * 15, 0, 1);
-        q.d = a.d + (p.d - a.d) * w;
-        q.x = a.x + (p.x - a.x) * w;
+        // Advance both cars to the same render time. Rendering rivals a
+        // snapshot behind would put their bumpers ~5 m behind at 270 km/h.
+        const travel = (r: Driver) =>
+          r.v * (1 - Math.min(0.23, Math.abs(r.side) * 0.006));
+        const elapsed = state.time - prev.time;
+        const w =
+          p.contacts === a.contacts &&
+          elapsed > 0 &&
+          elapsed < 0.13 &&
+          Math.abs(p.d - a.d) < 11
+            ? 1 - clamp(age * 24, 0, 1)
+            : 0;
+        q.d =
+          p.d +
+          travel(p) * age +
+          clamp(a.d + travel(a) * elapsed - p.d, -0.6, 0.6) * w;
+        q.x = clamp(
+          p.x +
+            p.side * age +
+            clamp(a.x + a.side * elapsed - p.x, -0.25, 0.25) * w,
+          -8,
+          8,
+        );
+        q.roll = p.roll + (a.roll - p.roll) * w;
+        q.pitch = p.pitch + (a.pitch - p.pitch) * w;
       }
     }
     return q;
   });
-  world.render({ ...state, drivers }, dt, rear);
+  world.render({ ...state, drivers, bursts: pending }, dt, rear, age);
+  pending.length = 0;
   if (now - lastHUD > 48) {
     lastHUD = now;
     display(now);
-    sound(me(), state.drivers, state.time, input.gas);
+    sound(me(), state.drivers, state.time, input.gas, track.len);
     $("#fps").textContent = opt.fps
       ? Math.round(
           1000 /
             (frames.slice(-20).reduce((a, b) => a + b, 0) /
               Math.min(20, frames.length)),
-        ) + " FPS"
+        ) +
+        " FPS" +
+        (opt.adaptive ? " · " + Math.round(world.scale() * 100) + "%" : "")
       : "";
   }
 }
 async function preview(i: number) {
-  const { view } = await import("./view"),
-    { racer } = await import("./shared");
+  const { view } = await import("./view");
   world?.dispose();
   let t = circuit(i % 5),
     p = racer("a", "Me", i, 0);

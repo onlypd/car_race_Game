@@ -1,3 +1,4 @@
+import { Combat, say } from "./src/combat";
 import { Room, Server, Client } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import express from "express";
@@ -5,7 +6,8 @@ import compression from "compression";
 import { createServer } from "node:http";
 import {
   blank,
-  cars,
+  collide,
+  gapOnTrack,
   circuit,
   clamp,
   Driver,
@@ -31,7 +33,7 @@ class Grid extends Room {
   drivers: Driver[] = [];
   inputs = new Map<string, Input>();
   drops: number[] = [];
-  patches: { x: number; d: number; ttl: number; owner: string }[] = [];
+  combat = new Combat();
   round = 0;
   clockTick = 0;
   onCreate(o: any) {
@@ -80,7 +82,7 @@ class Grid extends Room {
           ),
         );
       this.drops = this.track.drops.map(() => 0);
-      this.patches = [];
+      this.combat = new Combat();
       this.inputs.clear();
       this.phase = "grid";
       this.time = -3;
@@ -103,13 +105,23 @@ class Grid extends Room {
     this.onMessage("use", (c, i) => {
       let p = this.get(c);
       if (p && this.phase === "race" && !p.finish && (i === 0 || i === 1))
-        this.use(p, i);
+        this.combat.use(p, i);
     });
     this.onMessage("reset", (c) => {
       let p = this.get(c);
       if (p && !p.reset && !p.finish && this.phase === "race") {
         p.d = Math.floor(p.d / 25) * 25;
-        p.x = p.side = p.v = 0;
+        p.x =
+          p.side =
+          p.v =
+          p.roll =
+          p.pitch =
+          p.rollRate =
+          p.pitchRate =
+          p.slide =
+          p.hit =
+            0;
+        p.stun = p.slip = p.boost = p.tow = 0;
         p.reset = 2;
       }
     });
@@ -118,7 +130,7 @@ class Grid extends Room {
         this.phase === "race"
           ? integer(Number(process.env.TEST_RATE), 20, 1)
           : 1;
-      for (let i = 0; i < speed; i++) this.tick(1 / 30);
+      for (let i = 0; i < speed * 2; i++) this.tick(1 / 60);
       if (
         ++this.clockTick %
           (this.phase === "lobby" || this.phase === "results" ? 6 : 2) ===
@@ -133,7 +145,9 @@ class Grid extends Room {
           time: this.time,
           drivers: this.drivers,
           drops: this.drops,
-          patches: this.patches,
+          patches: this.combat.patches,
+          bolts: this.combat.bolts,
+          bursts: this.combat.bursts.splice(0),
           round: this.round,
         });
     }, 1000 / 30);
@@ -173,49 +187,6 @@ class Grid extends Room {
     if (this.host === p.id)
       this.host = this.drivers.find((q) => q.online && !q.bot)?.id || "";
   }
-  say(p: Driver, s: string) {
-    p.event = s;
-    p.seq++;
-  }
-  use(p: Driver, i: number) {
-    const n = p.slots[i];
-    if (n < 0 || p.cd) return;
-    p.slots[i] = -1;
-    p.cd = 0.6;
-    p.uses++;
-    this.say(p, items[n]);
-    if (n === 0) p.boost = 2.3;
-    if (n === 1) p.shield = 5;
-    if (n === 2) {
-      let q = this.drivers
-        .filter(
-          (d) =>
-            d.online &&
-            !d.finish &&
-            d.d > p.d &&
-            d.d - p.d < 110 &&
-            Math.abs(d.x - p.x - p.side * 0.16) < 3.5,
-        )
-        .sort((a, b) => a.d - b.d)[0];
-      if (!q) this.say(p, "Pulse missed");
-      else if (q.shield) {
-        this.say(q, "Blocked " + p.name);
-        this.say(p, q.name + " blocked");
-      } else {
-        q.stun = 1.1;
-        q.side += q.x > p.x ? 6 : -6;
-        this.say(q, "Pulse from " + p.name);
-        this.say(p, "Hit " + q.name);
-      }
-    }
-    if (n === 3) this.patches.push({ x: p.x, d: p.d - 4, ttl: 9, owner: p.id });
-    if (n === 4) {
-      p.stun = p.slip = p.hit = 0;
-      p.side *= 0.25;
-      p.v = Math.max(p.v, 48);
-    }
-    if (n === 5) p.charge = 10;
-  }
   tick(dt: number) {
     if (
       this.phase === "grid" &&
@@ -227,7 +198,7 @@ class Grid extends Room {
     if (this.time < 0) return;
     this.phase = "race";
     const t = this.track;
-    this.patches = this.patches.filter((a) => (a.ttl -= dt) > 0);
+    this.combat.step(this.drivers, t.len, dt);
     for (let i = 0; i < this.drops.length; i++)
       this.drops[i] = Math.max(0, this.drops[i] - dt);
     for (const p of this.drivers) {
@@ -237,7 +208,8 @@ class Grid extends Room {
         "shield",
         "stun",
         "slip",
-        "hit",
+        "tow",
+        "heal",
         "cd",
         "reset",
         "charge",
@@ -248,48 +220,34 @@ class Grid extends Room {
       let wake = false;
       for (const q of this.drivers) {
         if (q === p || q.finish || !q.online) continue;
-        let gap = q.d - p.d,
+        let gap = gapOnTrack(q.d - p.d, t.len),
           dx = q.x - p.x;
         if (gap > 4 && gap < 42 && Math.abs(dx) < 2.5) {
           wake = true;
           if (ai && gap < 16) ai.turn = dx > 0 ? -0.75 : 0.75;
         }
-        if (gap >= 0 && gap < 4.25 && Math.abs(dx) < 2) {
-          const weight =
-            cars[p.car].mass / (cars[p.car].mass + cars[q.car].mass);
-          const sign = dx >= 0 ? 1 : -1;
-          p.x = clamp(p.x - (2 - Math.abs(dx)) * sign * (1 - weight), -8, 8);
-          q.x = clamp(q.x + (2 - Math.abs(dx)) * sign * weight, -8, 8);
-          if (p.v > q.v + 2) {
-            let dv = p.v - q.v;
-            p.v -= dv * (1 - weight);
-            q.v += dv * weight;
-            p.hit = 0.24;
-          }
-        }
       }
       p.draft = clamp(p.draft + (wake ? dt : -dt * 2), 0, 1.5);
       if (p.charge && p.draft > 0.8) {
-        p.boost = 3.4;
+        p.boost = p.tow = 3.4;
+        this.combat.emit(p, "launch", 5);
         p.charge = 0;
-        this.say(p, "Slingshot fired");
+        say(p, "Slingshot fired");
       }
-      for (let a of this.patches)
-        if (
-          a.owner !== p.id &&
-          a.ttl > 0 &&
-          Math.abs(p.x - a.x) < 2.3 &&
-          Math.abs(p.d - a.d) < 3
-        ) {
-          p.slip = 2.4;
-          p.side += 7;
-          a.ttl = 0;
-          this.say(p, "Traction lost");
-          let owner = this.drivers.find((d) => d.id === a.owner);
-          if (owner) this.say(owner, "Slick hit " + p.name);
-        }
-      if (ai && p.slots[0] >= 0 && !p.cd && p.d % 60 < 4) this.use(p, 0);
+      if (ai && p.slots[0] >= 0 && !p.cd && p.d % 60 < 4) this.combat.use(p, 0);
       move(p, ai || this.inputs.get(p.id) || blank(), t, dt);
+    }
+    // Run each pair once after all cars have moved to the same instant.
+    for (let i = 0; i < this.drivers.length; i++) {
+      const p = this.drivers[i];
+      if (p.finish || !p.online) continue;
+      for (let j = i + 1; j < this.drivers.length; j++) {
+        const q = this.drivers[j];
+        if (q.online && !q.finish) collide(p, q, t.len);
+      }
+    }
+    for (const p of this.drivers) {
+      if (p.finish || !p.online) continue;
       let slot = p.slots.indexOf(-1);
       if (slot >= 0)
         t.drops.some((a, i) => {
@@ -300,7 +258,8 @@ class Grid extends Room {
           ) {
             p.slots[slot] = a.item;
             this.drops[i] = 4;
-            this.say(p, "+ " + items[a.item]);
+            this.combat.emit(p, "collect", a.item);
+            say(p, "+ " + items[a.item]);
             return true;
           }
           return false;

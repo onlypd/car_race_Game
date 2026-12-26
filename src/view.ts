@@ -1,4 +1,5 @@
-import { icons } from "./icons";
+import { effects } from "./effects";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -24,18 +25,19 @@ import {
   Matrix,
   DynamicTexture,
 } from "./babylon";
-import { Track, cars, colors, Driver, mod, clamp } from "./shared";
+import { Track, cars, gapOnTrack, Driver, clamp } from "./shared";
 const col = (s: string) => C.FromHexString(s);
 let engine: Engine;
 export async function view(t: Track, drivers: Driver[], id: string) {
   const canvas = document.querySelector("canvas")!;
   if (!engine) {
-    engine = new Engine(canvas, true);
+    engine = new Engine(canvas, opt.preset >= 2);
     onresize = () => engine.resize();
   }
   const s = new Scene(engine),
     cam = new FreeCamera("eye", V.Zero(), s);
-  cam.minZ = 0.13;
+  s.skipPointerMovePicking = true;
+  cam.minZ = 0.32;
   cam.maxZ = 2800;
   cam.fov = 0.87;
   const sky = new Texture("/sky" + t.id + ".webp", s, false, false);
@@ -107,10 +109,22 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     data.normals = normals;
     data.uvs = uvs;
     data.applyToMesh(mesh);
+    // Divide long ribbons so the frustum can reject distant stretches.
+    if (indices.length > 1200) {
+      mesh.releaseSubMeshes();
+      const span = 6 * Math.ceil(270 / (step + gap));
+      for (let i = 0; i < indices.length; i += span)
+        SubMesh.CreateFromIndices(
+          0,
+          i,
+          Math.min(span, indices.length - i),
+          mesh,
+        );
+    }
     mesh.material = m;
     mesh.freezeWorldMatrix();
   }
-  const road = mat("#9996a6");
+  const road = mat("#777787");
   road.diffuseTexture = new Texture("/road.webp", s);
   road.specularColor = col("#504356");
   road.specularPower = 26;
@@ -124,6 +138,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     strip(9.12 * side, 9.12 * side, 0.21, 0.58, steel);
     strip(9.1 * side, 9.1 * side, 0.76, 1.05, orange, 5, 5);
     strip(9.12 * side, 9.6 * side, 1.07, 1.07, steel);
+    strip(side * 8.48, side * 9.07, 0.037, 0.037, steel);
+    strip(side * 8.48, side * 9.07, 0.049, 0.049, orange, 2.5, 2.5);
     strip(side * 8.2, side * 8.4, 0.035, 0.035, white);
     strip(side * 3.05, side * 3.18, 0.03, 0.03, white, 4, 7);
   }
@@ -265,19 +281,26 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           block("light", d, h * 11, 33.1, 1.7, 0.25, 2.1);
           for (let j = 1; j < 6; j++)
             for (let f of [-1, 1]) {
+              const bottom = xyz(d + f * j * 10, h * 9.48, 1);
+              const top = xyz(d, h * 11, 31 - j * 0.75);
+              const axis = top.subtract(bottom);
               const rope = M.CreateCylinder(
                 "stay",
                 {
-                  height: Math.hypot(j * 10, 27),
+                  height: axis.length(),
                   diameter: 0.13,
                   tessellation: 5,
                 },
                 s,
               );
               rope.material = white;
-              rope.position = xyz(d + 5 * f * j, h * 11, 14);
-              rope.rotation.y = t.pose(d).h;
-              rope.rotation.x = -Math.atan2(f * j * 10, 27);
+              rope.position = V.Center(bottom, top);
+              rope.rotationQuaternion = Quaternion.FromUnitVectorsToRef(
+                V.Up(),
+                axis.normalize(),
+                Quaternion.Identity(),
+              );
+              rope.freezeWorldMatrix();
             }
         }
       }
@@ -372,9 +395,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   for (let i = 1; i < 20; i++)
     for (let h of [-1, 1])
       block("light", (t.len * i) / 20, h * 9.08, 2, 0.17, 3, 0.18);
-  const sectors: { m: Mesh; list: Matrix[] }[] = [];
+  const sectors: { m: Mesh; list: Matrix[]; buffer: Float32Array }[] = [];
   function instances(m: Mesh, list: Matrix[]) {
-    sectors.push({ m, list });
+    sectors.push({ m, list, buffer: new Float32Array(list.length * 16) });
     m.alwaysSelectAsActiveMesh = true;
   }
   for (let [name, m] of Object.entries({
@@ -440,11 +463,49 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       0,
       0.55,
     );
+  const plateTexture = new DynamicTexture(
+    "plate",
+    { width: 256, height: 80 },
+    s,
+    true,
+  );
+  plateTexture.drawText(
+    "A P E X",
+    null,
+    58,
+    "bold 52px sans-serif",
+    "#ffede0",
+    "#11111d",
+    true,
+  );
+  const plateMaterial = mat("#000000");
+  plateMaterial.emissiveTexture = plateTexture;
+  plateMaterial.disableLighting = true;
   const nodes = await Promise.all(
     drivers.map(async (p) => {
       let root = new TransformNode(p.id, s);
       const model = await ImportMeshAsync("/car" + p.car + ".glb", s);
-      model.meshes[0].parent = root;
+      const body = new TransformNode("suspension", s);
+      body.parent = root;
+      model.meshes[0].parent = body;
+      // Place the local plate against the bumper of the selected GLB.
+      if (p.id === id) {
+        const plate = M.CreatePlane(
+          "plate",
+          {
+            width: [0.5, 0.6, 0.78, 0.55, 0.61, 0.6, 0.55, 0.55][p.car],
+            height: 0.19,
+          },
+          s,
+        );
+        plate.parent = body;
+        plate.position.set(
+          0,
+          [0.575, 0.605, 0.55, 0.536, 0.61, 0.71, 0.55, 0.58][p.car],
+          -[2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15][p.car],
+        );
+        plate.material = plateMaterial;
+      }
       let brakes: PBRMaterial[] = [];
       for (const mesh of model.meshes) {
         let m = mesh.material;
@@ -468,14 +529,6 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           if (m.name === "Headlights") m.emissiveColor = new C(1, 1, 1);
         }
       }
-      let shadow = M.CreateDisc("shadow", { radius: 1.13 }, s);
-      shadow.rotation.x = Math.PI / 2;
-      shadow.scaling.y = 1.96;
-      shadow.parent = root;
-      shadow.position.y = 0.055;
-      let m = mat("#050614");
-      m.alpha = 0.46;
-      shadow.material = m;
       const wheels = model.transformNodes
         .concat(model.meshes)
         .filter(
@@ -504,46 +557,15 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       badge.disableLighting = true;
       badge.emissiveTexture = label;
       tag.material = badge;
-      return { tag, root, brakes, wheels, shadow };
+      return { tag, root, brakes, wheels, body };
     }),
   );
-  const signs = colors.map((color, i) => {
-    const tex = new DynamicTexture("power", 128, s, false);
-    const ctx = tex.getContext() as CanvasRenderingContext2D;
-    const img = new Image();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(64, 1);
-    ctx.lineTo(127, 64);
-    ctx.lineTo(64, 127);
-    ctx.lineTo(1, 64);
-    ctx.closePath();
-    ctx.fill();
-    tex.update();
-    img.onload = () => {
-      ctx.drawImage(img, 33, 33, 62, 62);
-      tex.update();
-    };
-    img.src = "/i/" + icons[i] + ".svg";
-    tex.hasAlpha = true;
-    let m = mat("#000000");
-    m.disableLighting = true;
-    m.emissiveTexture = tex;
-    m.opacityTexture = tex;
-    return m;
-  });
-  const drops = t.drops.map((a) => {
-    const mesh = M.CreatePlane("pickup", { size: 2.12 }, s);
-    mesh.position = xyz(a.d, a.x, 1.43);
-    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    mesh.material = signs[a.item];
-    const glow = M.CreatePolyhedron("core", { type: 1, size: 0.94 }, s);
-    glow.scaling.z = 0.32;
-    glow.parent = mesh;
-    glow.position.z = 0.42;
-    glow.material = mat(colors[a.item], 0.8);
-    return mesh;
-  });
+  const drawEffects = effects(
+    s,
+    t,
+    nodes.map((n) => n.root),
+    xyz,
+  );
   let lastCull = -999,
     ready = false,
     follow = 0;
@@ -560,11 +582,38 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   const paint = s.materials.filter(
     (m) => m instanceof PBRMaterial,
   ) as PBRMaterial[];
+  let scale = opt.scale,
+    slowFrames = 0,
+    fastFrames = 0;
+  function frameTime(ms: number) {
+    if (!opt.adaptive || document.hidden || opt.cap < 30) return;
+    // Use sustained misses, not a single loading hitch. Raise detail
+    // more slowly than we lower it to avoid oscillating at the limit.
+    const budget = 1000 / Math.min(opt.cap, 60);
+    slowFrames =
+      ms > budget * 1.32 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    fastFrames = ms < budget * 1.09 ? fastFrames + 1 : 0;
+    if (slowFrames < 12 && fastFrames < 180) return;
+    const next = clamp(
+      Math.round((scale + (slowFrames >= 12 ? -0.1 : 0.05)) * 100) / 100,
+      0.5,
+      opt.scale,
+    );
+    if (scale !== next) engine.setHardwareScalingLevel(1 / (scale = next));
+    slowFrames = fastFrames = 0;
+  }
   function configure() {
+    scale = opt.scale;
+    slowFrames = fastFrames = 0;
     engine.setHardwareScalingLevel(1 / opt.scale);
     lights.isEnabled = opt.bloom;
-    nodes.forEach((n) => n.shadow.setEnabled(opt.shadows));
-    for (let m of paint) m.environmentIntensity = opt.reflections ? 0.78 : 0;
+
+    for (let m of paint)
+      m.environmentIntensity = opt.reflections
+        ? m.name.startsWith("paint") || m.name.includes("Window")
+          ? 0.89
+          : 0.34
+        : 0;
     road.reflectionTexture = opt.reflections ? reflect : null;
     road.diffuseTexture!.updateSamplingMode(
       opt.textures
@@ -581,89 +630,60 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     }
   }
   configure();
-  const beams = nodes.map((n) => {
-    let beam = M.CreateCylinder(
-      "pulse",
-      { height: 65, diameter: 0.13, tessellation: 5 },
-      s,
-    );
-    beam.rotation.x = Math.PI / 2;
-    beam.position.z = 34;
-    beam.position.y = 0.8;
-    beam.parent = n.root;
-    beam.material = mat("#ff2545", 2.5);
-    return { beam, seq: 0, ttl: 0 };
-  });
-  const oil = Array.from({ length: 16 }, () => {
-    let m = M.CreateDisc("slick", { radius: 2.35 }, s);
-    m.rotation.x = Math.PI / 2;
-    m.material = mat("#52167d", 0.4);
-    return m;
-  });
-  const shields = nodes.map((n) => {
-    let f = M.CreateSphere(
-      "aegis",
-      { diameter: 4.7, segments: 8, slice: 0.5 },
-      s,
-    );
-    f.parent = n.root;
-    f.rotation.x = -Math.PI / 2;
-    f.position.z = -0.55;
-    let m = mat("#3ad9ff", 1);
-    m.alpha = 0.32;
-    f.material = m;
-    let jet = M.CreateCylinder(
-      "jet",
-      { height: 2, diameterTop: 0.03, diameterBottom: 0.41, tessellation: 8 },
-      s,
-    );
-    jet.parent = n.root;
-    jet.position.set(0.5, 0.33, -2.89);
-    jet.rotation.x = -Math.PI / 2;
-    jet.material = neon;
-    return { f, jet };
-  });
   await s.whenReadyAsync();
   return {
     ready: () => s.whenReadyAsync(),
     configure,
+    frameTime,
+    scale: () => scale,
     dispose: () => s.dispose(),
-    render: (state: any, dt: number, rear: boolean) => {
+    render: (state: any, dt: number, rear: boolean, age = 0) => {
       let me: Driver = state.drivers.find((p: Driver) => p.id === id);
       state.drivers.forEach((p: Driver, i: number) => {
-        let { root, brakes, wheels, tag } = nodes[i];
-        tag.setEnabled(p.id !== id && Math.abs(me.d - p.d) < 62 && p.online);
-        root.setEnabled(
-          p.id === id || (p.online && Math.abs(me.d - p.d) < 225),
+        let { root, brakes, wheels, tag, body } = nodes[i];
+        tag.setEnabled(
+          p.id !== id &&
+            Math.abs(gapOnTrack(me.d - p.d, t.len)) < 62 &&
+            p.online,
         );
+        root.setEnabled(
+          p.id === id ||
+            (p.online &&
+              !p.finish &&
+              Math.abs(gapOnTrack(me.d - p.d, t.len)) < 225),
+        );
+        if (!root.isEnabled()) return;
         let pos = xyz(p.d, p.x);
         root.position = pos;
         let h = t.pose(p.d).h;
         root.rotation.set(
           -Math.atan2(xyz(p.d + 2).y - xyz(p.d - 2).y, 4),
-          h + p.side * (p.drifting ? 0.031 : 0.012),
-          -p.side * 0.003,
+          h +
+            clamp(
+              p.side * (p.drifting ? 0.031 : p.slide || p.slip ? 0.025 : 0.012),
+              -0.48,
+              0.48,
+            ),
+          0,
         );
+        body.rotation.set(p.pitch, 0, p.roll);
+        body.position.y = Math.max(0, Math.abs(p.roll) - 0.055) * 0.65;
         for (let m of brakes)
-          m.emissiveColor = new C(p.braking ? 6 : 1, 0.01, 0.01);
+          m.emissiveColor.set(p.braking ? 6 : 1, 0.01, 0.01);
         for (let w of wheels) {
           w.rotationQuaternion = null;
           w.rotation.x = p.d * 3;
         }
       });
-      drops.forEach((m, i) => {
-        let delta = mod(t.drops[i].d - me.d + t.len / 2, t.len) - t.len / 2;
-        m.setEnabled(!state.drops[i] && Math.abs(delta) < 260);
-        if (m.isEnabled())
-          m.position.y =
-            t.pose(t.drops[i].d).y +
-            1.48 +
-            0.13 * Math.sin(performance.now() * 0.004 + i);
-      });
+      drawEffects(state, me, dt, age);
       if (!ready) follow = me.x;
       follow += (me.x - follow) * (1 - Math.exp(-dt * 10));
       const sign = rear ? -1 : 1,
-        p = xyz(me.d - sign * 7.45, follow * 0.65 + me.x * 0.35, 2.46);
+        p = xyz(
+          me.d - sign * 7.04,
+          follow * 0.65 + me.x * 0.35,
+          2.3 + Math.min(0.2, Math.abs(me.side) * 0.018),
+        );
       cam.position = p;
       const target = xyz(me.d + sign * 17, me.x * 0.78, 0.42);
       cam.setTarget(target);
@@ -671,39 +691,25 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         (0.82 + me.v * 0.0014 + (me.boost ? 0.09 : 0) - cam.fov) *
         Math.min(1, dt * 6);
       speed = me.v * 0.00055;
-      beams.forEach((b, i) => {
-        let p = state.drivers[i];
-        if (p.seq !== b.seq && /^(Hit |Pulse missed|.+ blocked)/.test(p.event))
-          b.ttl = 0.22;
-        b.seq = p.seq;
-        b.ttl -= dt;
-        b.beam.setEnabled(b.ttl > 0);
-      });
-      if (opt.shake && me.hit)
-        cam.position.y += Math.sin(performance.now() * 0.105) * me.hit * 0.21;
-      oil.forEach((m, i) => {
-        let a = state.patches[i];
-        m.setEnabled(!!a);
-        if (a) m.position = xyz(a.d, a.x, 0.08);
-      });
-      shields.forEach(({ f, jet }, i) => {
-        f.setEnabled(state.drivers[i].shield > 0);
-        jet.setEnabled(state.drivers[i].boost > 0);
-      });
+      if (opt.shake && me.hit) {
+        const force = clamp(me.impact / 16, 0, 1) * me.hit;
+        cam.position.y += Math.sin(performance.now() * 0.105) * force * 0.31;
+        cam.rotation.z =
+          me.roll * 0.15 + Math.cos(performance.now() * 0.071) * force * 0.025;
+      } else cam.rotation.z = 0;
       if (Math.abs(me.d - lastCull) > 48) {
         lastCull = me.d;
-        for (const { m, list } of sectors) {
-          const a = list.filter((a) => {
-            let u = a.m;
-            return (u[12] - p.x) ** 2 + (u[14] - p.z) ** 2 < 325 ** 2;
-          });
-          m.setEnabled(a.length > 0);
-          if (a.length)
-            m.thinInstanceSetBuffer(
-              "matrix",
-              Float32Array.from(a.flatMap((v) => Array.from(v.m))),
-              16,
-            );
+        for (const { m, list, buffer } of sectors) {
+          let n = 0;
+          for (const a of list) {
+            const u = a.m;
+            if ((u[12] - p.x) ** 2 + (u[14] - p.z) ** 2 < 325 ** 2) {
+              buffer.set(u, n);
+              n += 16;
+            }
+          }
+          m.setEnabled(n > 0);
+          if (n) m.thinInstanceSetBuffer("matrix", buffer.subarray(0, n), 16);
         }
       }
       ready = true;

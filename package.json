@@ -7,7 +7,8 @@
     "build": "vite build",
     "start": "tsx server.ts",
     "check": "tsc --noEmit",
-    "laps": "tsx tests/laps.ts"
+    "laps": "tsx tests/laps.ts",
+    "physics": "tsx tests/physics.ts"
   },
   "type": "module",
   "dependencies": {

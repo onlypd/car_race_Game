@@ -1,6 +1,6 @@
 # Apex Riot
 
-Desktop combat racer. Requires Node 22.12+ or Node 24, npm and a desktop browser with WebGL 2 and Ogg Vorbis support. Chrome or Edge recommended. This is a standalone project in a workspace that began empty.
+Desktop combat racer. Requires Node 22.12+ or Node 24, npm and a desktop browser with WebGL 2 and Ogg Vorbis support. Chrome or Edge recommended.
 
 ## Local play
 
@@ -28,16 +28,20 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 |Options|Esc|Start|
 |Menu|Arrow keys, Enter, Esc, mouse|D-pad, A, B|
 
-Use the keyboard to enter names and join codes. Click the speaker to mute. Settings are local to the browser. For low-end devices choose Low or reduce render scale. Custom appears after manual changes.
+Use the keyboard to enter names and join codes. Click the speaker to mute. Settings are local to the browser. For slower devices choose Low, or enable **Dynamic resolution**. It can reduce the internal render scale to 50% under sustained load. Your selected scale is the ceiling. Enable **FPS display** to see the current scale. **Camera shake** and **Particles** can be switched off independently. Custom appears after manual changes.
 
-The cars follow the road tangent with lateral steering, curvature forces, grip loss, braking, drift and mass-weighted contact. Steer into bends early. Brake when a warning appears. Staying on the throttle without steering will send you into the outside barrier. Reset moves you back to a 25 m recovery mark. Reverse travel triggers the wrong-way message. Each lap requires all 20 gates. The HUD shows lap progress, standings, clock, map, slots and speed.
+The cars follow the road tangent. Lift off or brake before tight bends. The chassis pitches under braking, rolls into slides and settles as the tyres regain grip. Night Freight has 7% less grip in the rain. Sideswipes and offset bumper strikes knock lighter cars farther sideways. Countersteer after a hit, or spend Repair to regain control sooner.
+
+The impact readout shows the size of the velocity change (Δv) in km/h. The results strip shows your successful attacks, shield blocks, total distance drifting and strongest impact, including wall strikes. Damage effects are cosmetic. A hard hit costs speed and grip without permanently disabling the car.
+
+Steer into bends early. Brake when a warning appears. Staying on the throttle without steering will send you into the outside barrier. Reset moves you back to a 25 m recovery mark. Reverse travel triggers the wrong-way message. Each lap requires all 20 gates. The HUD shows lap progress, standings, clock, map, slots and speed.
 
 |Item|Use and counterplay|
 |---|---|
 |Surge|2.3 seconds of thrust. Save for exits.|
 |Aegis|Block pulses from behind for 5 seconds. Wait for the blue field to expire before firing.|
-|Pulse|Aim down a lane within 110 m. The nearest rival in line loses speed. Change lanes or shield.|
-|Slick|Place a visible low-grip zone for 9 seconds. Dodge the purple disc or repair.|
+|Pulse|Fire a red bolt ahead. Steering adds lateral lead. It gains 110 m in about 0.67 s against a car travelling at your launch speed. The first unshielded hit knocks the car sideways. Aegis absorbs the bolt.|
+|Slick|Throw a purple pod behind you. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
 |Repair|Recover grip, end stun and restore forward speed.|
 |Slingshot|Activate, then follow a rival within 4–42 m for 0.8 seconds to launch. Break the tow by changing lanes.|
 
@@ -56,6 +60,7 @@ The server accepts up to eight human seats. Bot fill is limited by remaining gri
 ## Source and checks
 
 - src/shared.ts contains tuning, arc-length tracks, handling and AI line following.
-- server.ts owns timing, validated inputs, combat, item claims, laps and results. Fixed 30 Hz updates, snapshots at 15 Hz during play. src/main.ts predicts and corrects the local car and interpolates remote cars.
+- server.ts owns timing, validated inputs, combat, item claims, laps and results. Two fixed 60 Hz steps per 30 Hz update, with 15 Hz race snapshots. src/main.ts predicts the local car and advances remote cars to the same display time.
+- src/combat.ts simulates projectiles and traps. src/effects.ts draws pickups, lights, tyres and impacts. Run `npm run physics` and `npm run laps` for offline checks.
 - src/view.ts builds one Babylon scene per selected course. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
 - See [verification](VERIFY.md) and [asset ledger](public/CREDITS.txt).
