@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open http://localhost:2567. The included dist/ is ready. All modes use the local authoritative server, so keep the terminal open. No asset CDNs, paid accounts or external game services are needed. To rebuild from TypeScript run `npm run build` before starting. Use `npx tsc --noEmit` to type-check.
+Open http://localhost:2567. The included dist/ is ready. Bot race and Solo practice run in the browser. Online rooms use the authoritative server, so keep the terminal open. No asset CDNs, paid accounts or external game services are needed. To rebuild from TypeScript run `npm run build` before starting. Use `npx tsc --noEmit` to type-check.
 
 Press **Start engine**, pick Bot race, choose a car, enter a driver name, select a course and lap count, then Continue. Press **Ready up** and **Start race**. Practice has no opponents. For the shortest session set one lap. Bot race defaults to seven AI. Esc opens race options while the competition continues. On the results screen the host can open a rematch lobby with the same settings. Everyone readies again.
 
@@ -49,6 +49,8 @@ Items share a 0.6 second cooldown. On Metro take the right lane before the orang
 
 ## Host for friends
 
+**Vercel.** Deploy the Vite build for local races. For online rooms, deploy the included `render.yaml` as a Render Blueprint and verify that `https://YOUR-SERVICE.onrender.com/health` returns `ok`. Set `VITE_SERVER=wss://YOUR-SERVICE.onrender.com` in the Vercel project and redeploy. You can also play all modes directly at the Render URL. A static site alone cannot host the persistent Colyseus process.
+
 **One server, simplest deployment.** Use a Node web service that supports persistent WebSockets, for example a Render Web Service. Commit this directory including public/, package.json and package-lock.json to a private repository you control. Exclude node_modules, attachments and ZIPs. In Render create a Web Service from that repository, select Node, set build command `npm ci && npm run build`, start command `npm start`, health check path `/health`, one instance and Node 24. Leave VITE_SERVER and TEST_RATE unset. Allow the provider to set PORT. The process binds 0.0.0.0. Open the resulting HTTPS URL. A sleeping host may need a warm-up visit.
 
 **Separate static host.** Run the same Node service above. Set `VITE_SERVER=wss://your-server.example` in the static hosting build environment. Build with `npm ci && npm run build`. Publish the contents of dist/ at the root of the static HTTPS domain. Keep the server running. If reverse proxying, route all requests including /matchmake, /health and WebSocket upgrade paths to Node and preserve the Host, Upgrade and Connection headers. Use TLS and allow long-lived connections. A static upload alone cannot run a race. Do not use a Cloud workspace preview for sharing with friends.
@@ -60,7 +62,7 @@ The server accepts up to eight human seats. Bot fill is limited by remaining gri
 ## Source and checks
 
 - src/shared.ts contains tuning, arc-length tracks, handling and AI line following.
-- server.ts owns timing, validated inputs, combat, item claims, laps and results. Two fixed 60 Hz steps per 30 Hz update, with 15 Hz race snapshots. src/main.ts predicts the local car and advances remote cars to the same display time.
+- src/simulation.ts runs shared race rules and server.ts handles multiplayer transport. Two fixed 60 Hz steps per 30 Hz update, with 15 Hz race snapshots. src/main.ts predicts the local car and advances remote cars to the same display time.
 - src/combat.ts simulates projectiles and traps. src/effects.ts draws pickups, lights, tyres and impacts. Run `npm run physics` and `npm run laps` for offline checks.
 - src/view.ts builds one Babylon scene per selected course. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
 - See [verification](VERIFY.md) and [asset ledger](public/CREDITS.txt).

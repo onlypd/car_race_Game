@@ -30,7 +30,8 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement,
 const endpoint =
   import.meta.env.VITE_SERVER || location.origin.replace(/^http/, "ws");
 const client = new Client(endpoint);
-let room: Room,
+import { LocalRoom } from "./simulation";
+let room: Room | LocalRoom,
   state: any,
   track: Track,
   world: any,
@@ -144,7 +145,7 @@ function title() {
       button("Controls", "help", "gamepad-2", "text") +
       button("Credits", "credits", "disc-3", "text") +
       '<span class="status">' +
-      (online ? "<b></b> Server online" : "V 1.0") +
+      (online ? "<b></b> Server online" : "Local play") +
       "</span></footer>",
   );
 }
@@ -251,6 +252,20 @@ async function join(code = "") {
   page = "wait";
   show("<h2>Connecting…</h2>");
   const opts = { car, name, track: course, laps, bots, quick: mode === "4" };
+  if (mode === "0" || mode === "1") {
+    room = new LocalRoom(opts, snapshot);
+    return;
+  }
+  if (!online && !(await checkServer())) {
+    page = "error";
+    shell(
+      "Multiplayer offline",
+      "<p>This site needs a running multiplayer server. Bot race and solo practice are available now.</p><br>" +
+        go("Bot race", "mode0") +
+        button("Solo practice", "mode1"),
+    );
+    return;
+  }
   try {
     const r = code
       ? await client.joinById(code, opts)
@@ -327,7 +342,9 @@ function lobby(result = false) {
       " • " +
       state.bots +
       " BOTS</label>" +
-      button(room.roomId, "copy", "copy", "text") +
+      (room instanceof LocalRoom
+        ? "<label>Local</label>"
+        : button(room.roomId, "copy", "copy", "text")) +
       "</div>" +
       rows +
       (result
@@ -1022,13 +1039,25 @@ if (import.meta.env.VITE_TEST)
       bots = b;
       join(k);
     },
-    drop: () => room.connection.close(4001),
+    drop: () => {
+      if (room instanceof Room) room.connection.close(4001);
+    },
   };
 title();
 requestAnimationFrame(frame);
-fetch(endpoint.replace(/^ws/, "http") + "/health")
-  .then((r) => {
-    online = r.ok;
-    if (page === "title") title();
-  })
-  .catch(() => {});
+async function checkServer() {
+  if (!import.meta.env.VITE_SERVER && location.hostname.endsWith(".vercel.app")) return false;
+  try {
+    const r = await fetch(endpoint.replace(/^ws/, "http") + "/health", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    online = r.ok && (await r.text()).trim() === "ok";
+  } catch {
+    online = false;
+  }
+  return online;
+}
+checkServer().then(() => {
+  if (page === "title") title();
+});
