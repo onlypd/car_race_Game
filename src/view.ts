@@ -43,6 +43,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   cam.maxZ = 2800;
   cam.fov = 0.87;
   const mirror = new FreeCamera("rear", V.Zero(), s);
+  cam.layerMask = 1;
   mirror.layerMask = 2;
   mirror.minZ = 0.28;
   mirror.maxZ = 1800;
@@ -708,6 +709,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     nodes.map((n) => n.root),
     xyz,
   );
+  const parts = nodes.map(({ root, tag }) =>
+    root.getChildMeshes().filter((m) => m !== tag),
+  );
   let lastCull = -999,
     ready = false,
     follow = 0,
@@ -787,18 +791,24 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       let me: Driver = state.drivers.find((p: Driver) => p.id === id);
       state.drivers.forEach((p: Driver, i: number) => {
         let { root, brakes, wheels, tag, body } = nodes[i];
-        tag.setEnabled(
-          p.id !== id &&
-            Math.abs(gapOnTrack(me.d - p.d, t.len)) < 62 &&
-            p.online,
-        );
+        const gap = gapOnTrack(p.d - me.d, t.len);
         root.setEnabled(
-          p.id === id ||
-            (p.online &&
-              !p.finish &&
-              Math.abs(gapOnTrack(me.d - p.d, t.len)) < 225),
+          p.id === id || (p.online && !p.finish && Math.abs(gap) < 225),
         );
         if (!root.isEnabled()) return;
+        if (p.id === id) {
+          tag.setEnabled(false);
+        } else {
+          // Keep the car between the lens and the player in the mirror
+          // without drawing its roof or nameplate over the chase camera.
+          const ahead = rear ? -gap : gap;
+          const mask =
+            ahead < -2 && ahead > -12 && Math.abs(me.x - p.x) < 2.6 ? 2 : 3;
+          if (parts[i][0].layerMask !== mask)
+            for (const mesh of parts[i]) mesh.layerMask = mask;
+          tag.layerMask = (ahead > 2 ? 1 : 0) | (gap < -6 ? 2 : 0);
+          tag.setEnabled(Math.abs(gap) < 62 && tag.layerMask !== 0);
+        }
         let pos = xyz(p.d, p.x, p.lift);
         root.position = pos;
         let h = t.pose(p.d).h;
