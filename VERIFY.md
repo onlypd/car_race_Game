@@ -6,24 +6,20 @@ Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). 
 
 |Circuit|Measured 3D path|One lap|Sky / additional downloaded GLBs (file stems)|
 |---|---:|---:|---|
-|Breakwater Run|5,499.99 m|78.52 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
-|Night Freight|4,999.98 m|84.95 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
-|Red Mesa Relay|6,999.99 m|101.70 s|sky2 • rock_largeA, cactus_tall|
-|Pinecrest Pass|5,999.98 m|97.42 s|sky3 • tree_pineTallA_detailed, rock_largeA|
-|Metro Afterhours|6,499.99 m|95.78 s|sky4 • building-a, building-k, building-d|
-|Mumbai Switchback|4,899.97 m|92.70 s|sky0 • building-a, building-k, building-d, tree_palmDetailedTall|
-|Glacier Crown|5,799.99 m|86.47 s|sky6 • tree_pineTallA_detailed, rock_largeA|
-|Inferno Rift|5,299.99 m|82.10 s|sky7 • rock_largeA|
+|Breakwater Run|5,499.99 m|87.92 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
+|Night Freight|4,999.98 m|94.55 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
+|Red Mesa Relay|6,999.99 m|113.88 s|sky2 • rock_largeA, cactus_tall|
+|Pinecrest Pass|5,999.98 m|113.58 s|sky3 • tree_pineTallA_detailed, rock_largeA|
+|Metro Afterhours|6,499.99 m|104.28 s|sky4 • building-a, building-k, building-d|
+|Mumbai Switchback|4,899.97 m|100.53 s|sky0 • building-a, building-k, building-d, tree_palmDetailedTall|
+|Glacier Crown|5,799.99 m|95.12 s|sky6 • tree_pineTallA_detailed, rock_largeA|
+|Inferno Rift|5,299.99 m|94.22 s|sky7 • rock_largeA|
 
-Run `npm run laps` for the measurements. These are automated standing starts with Kestrel S at 60 simulation steps per second, no combat, using the racing line pilot. Measurements sum the 3D segments including the start-line join. The test also runs the other eleven vehicles. All 96 car and circuit combinations finished with no impacts above the 1.6 m/s contact threshold. Road progress is a continuous distance with bounded lateral displacement. There is no free traversal between nearby sections. Visual review covered chase views of the vehicles and selected sections of all eight courses. This is not a full human sightline audit of every corner or the alternate lane. Some scenery has simple geometry and may overlap on inside bends.
+Run `npm run laps` for standing starts at 60 Hz with the racing line pilot and combat disabled. The table shows the Porsche. The test requires all five vehicles to complete all eight tracks without wall contacts.
 
 ## Impact and item checks
 
-Run `npm run physics` without a server. A Baron V8 (1,922 kg) hitting a Vector LX (990 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 8.18 m/s. It reached 5.53° of roll and moved 1.47 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
-
-The outside-rail test starts at 68 m/s with steering initially pointed at the wall. All 12 vehicles must pull at least 0.5 m clear within half a second on both of the tightest left and right turns on four circuits. The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
-
-A 0.5 s throttle-only run starting at 40 m/s through a Breakwater bend moved 2.05 m off the centreline while deviating 0.86 mm from the initial world heading line. Ten alternating 150 ms steering inputs starting at 100 km/h produced no reverse step in any of the 12 vehicles. Standing starts to 100 km/h took 2.50 s for Kestrel S and 1.55 s for Bajra Turbo. The ramp test peaked at 2.76 m over the deck. Item tests include two-direction moving targets and out-of-range misses, three Lightning strikes, late entry, slow duration, 42-tick pickup respawn and the draft threshold for Slingshot.
+Run `npm run physics` for vehicle impacts, rail recovery, alternating steering, standing starts and combat. Sprint times must match the garage within 0.02 seconds.
 
 ## Browser and room tests
 

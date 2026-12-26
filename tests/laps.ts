@@ -12,7 +12,7 @@ for (let i = 0; i < routes.length; i++) {
   const laps = cars.map((car, j) => {
     const p = racer("pilot", "pilot", j, 0);
     let n = 0;
-    while (p.d < t.len && n < 12000) {
+    while (p.d < t.len && n < 36000) {
       move(p, pilot(p, t), t, 1 / 60);
       n++;
       assert(Number.isFinite(p.d) && Math.abs(p.x) <= 8);

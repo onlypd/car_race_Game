@@ -1,7 +1,7 @@
 import { climate } from "./climate";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
-import { roadside, wildlife, marque, jumps } from "./scenery";
+import { roadside, wildlife, rickshawBadge, jumps } from "./scenery";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { effects } from "./effects";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -642,12 +642,15 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   const nodes = await Promise.all(
     drivers.map(async (p) => {
       let root = new TransformNode(p.id, s);
-      const model = await ImportMeshAsync("/car" + p.car + ".glb", s);
+      const model = await ImportMeshAsync("/" + cars[p.car].asset + ".glb", s);
       const body = new TransformNode("suspension", s);
       body.parent = root;
+      if (cars[p.car].asset === "f1-2022")
+        model.meshes[0].scaling.scaleInPlace(5.63 / 7.463);
       model.meshes[0].parent = body;
-      if (p.car >= 8 && p.car < 12) marque(s, p.car, body, mat);
-      const bumper = -cars[p.car].halfLength - (p.car === 8 ? 0 : 0.015);
+      if (cars[p.car].asset === "car8") rickshawBadge(s, body, mat);
+      const bumper =
+        -cars[p.car].halfLength - (cars[p.car].asset === "car8" ? 0 : 0.015);
       // Hinged rear vent. The mount tears loose at low health.
       const vent = M.CreateBox(
         "rear diffuser",
@@ -668,20 +671,17 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         fin.material = vent.material;
       }
       // Place the local plate against the bumper of the selected GLB.
-      if (p.id === id && p.car !== 12) {
+      if (p.id === id && cars[p.car].asset === "car8") {
         const plate = M.CreatePlane(
           "plate",
           {
-            width: [
-              0.5, 0.6, 0.78, 0.55, 0.61, 0.6, 0.55, 0.55, 0.51, 0.48, 0.48,
-              0.47,
-            ][p.car],
+            width: 0.51,
             height: 0.19,
           },
           s,
         );
         plate.parent = body;
-        plate.position.set(0, p.car === 8 ? 0.884 : 0.474, bumper);
+        plate.position.set(0, 0.884, bumper);
         plate.material = plateMaterial;
       }
       let brakes: PBRMaterial[] = [];
@@ -869,7 +869,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         }
         const { vent, bumper } = nodes[i];
         const broken = p.hp < 35;
-        vent.setEnabled(!p.wreck);
+        vent.setEnabled(!p.wreck && cars[p.car].asset !== "f1-2022");
         vent.rotation.z = broken ? 0.24 + 0.045 * Math.sin(p.d * 1.7) : 0;
         vent.position.y = broken ? 0.21 : 0.27;
         vent.position.z = bumper + (broken ? -0.14 : 0.035);
@@ -893,12 +893,14 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         for (let w of wheels) {
           w.rotationQuaternion = null;
           w.rotation.x =
-            p.car === 8 ? p.d * 3 : p.d / Math.max(0.25, w.position.y);
+            cars[p.car].asset === "car8"
+              ? p.d * 3
+              : p.d / Math.max(0.25, w.position.y);
           if (w.position.z > 0) w.rotation.y = 0.34 * p.steer;
         }
       });
       drawEffects(state, me, dt, age);
-      const tall = me.car === 8,
+      const tall = cars[me.car].tall,
         center = xyz(me.d, me.x, me.lift * 0.8);
       // Track velocity through a drift. Hold a fixed chase distance in world
       // space so a steering reversal cannot pull the player toward the lens.
@@ -915,7 +917,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         0,
         1,
       );
-      const distance = (tall ? 8.1 : 7.04) + portrait * 3.6;
+      const distance =
+        (tall
+          ? 8.1
+          : 7.04 + Math.max(0, cars[me.car].halfLength - 2.25) * 1.8) +
+        portrait * 3.6;
       const p = center.subtract(dir.scale(sign * distance));
       // Stop the chase camera clipping through the barrier when the rear
       // swings out under counter-steer.
@@ -940,7 +946,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       if (state.phase) {
         if (s.activeCameras?.length !== (state.cinema ? 1 : 2))
           s.activeCameras = state.cinema ? [cam] : [cam, mirror];
-        mirror.position = xyz(me.d - 2.8, me.x, 1.61 + me.lift);
+        mirror.position = xyz(
+          me.d - Math.max(2.8, cars[me.car].halfLength + 0.35),
+          me.x,
+          1.61 + me.lift,
+        );
         mirror.setTarget(xyz(me.d - 22, me.x, 0.86 + me.lift * 0.25));
       }
       for (const b of state.bursts || []) {

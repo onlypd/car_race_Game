@@ -238,12 +238,14 @@ function garage() {
       '</div><div class="stats">' +
       [
         "Speed|" + c.max + " km/h",
-        "Acceleration|" + c.acc + " m/s²",
+        "Engine|" + c.cc + " cc",
+        "Power|" + c.kw + " kW",
+        "Torque|" + (c.torque ? c.torque + " Nm" : "Hybrid"),
         "Mass|" + c.mass + " kg",
         "Grip|" + c.grip,
         "Brakes|" + c.brake + " m/s²",
-        "Response|" + c.steer,
-        "Recovery|" + c.recovery,
+        "Gears|" + c.gears,
+        (c.max < 100 ? "0–40|" : "0–100|") + c.sprint + " s",
       ]
         .map((a) => "<div>" + a.split("|").join("<b>") + "</b></div>")
         .join("") +
@@ -893,7 +895,7 @@ function popup(key: string) {
             )
             .join("")
         : key === "credits"
-          ? '<p>Porsche 911 Carrera 4S • Lionsharp Studios (CC BY-SA 4.0), adapted for Apex Riot</p><p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
+          ? '<p>F1 2022 Generic • TheoDevF1 (CC BY-NC-ND 4.0, unchanged)<br>Fortuner • David_Holiday and Suzuki Ciaz • BHP3D (CC BY 4.0, adapted)<br>Porsche 911 Carrera 4S • Lionsharp Studios (CC BY-SA 4.0), adapted for Apex Riot</p><p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
           : go("Resume", "close") +
             button("Settings", "settings", "settings") +
             button("Controls", "help", "keyboard") +
@@ -1454,7 +1456,7 @@ async function preview(
   const { view } = await import("./view");
   world?.dispose();
   let t = circuit(i % routes.length),
-    p = racer("a", "Me", carId, 0);
+    p = racer("a", "Me", carId % cars.length, 0);
   p.d = distance ?? [35, 30, 1380, 300, 4090, 10, 20, 20][i % routes.length];
   p.x = 0;
   let w = await view(t, [p], "a");

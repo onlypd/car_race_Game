@@ -1,60 +1,7 @@
+import { cars } from "./vehicles";
+export { cars };
 export const clamp = (n: number, a = -1, b = 1) => Math.max(a, Math.min(n, b)),
   mod = (n: number, l: number) => ((n % l) + l) % l;
-export const cars = [
-  ["Kestrel S", 1270, 14, 276, 27, 1.03, 6, 5],
-  ["Vector LX", 990, 15, 265, 26, 1.09, 7, 6],
-  ["Baron V8", 1922, 17, 292, 24, 1.07, 6.4, 5.7],
-  ["Rook 440", 1583, 16, 286, 25, 1.09, 6.5, 5.8],
-  ["Terra RS", 1280, 15, 260, 30, 1.22, 7.5, 7],
-  ["Kodiak X", 1510, 16, 268, 29, 1.17, 6.5, 6.7],
-  ["Siren GT", 1565, 16, 307, 28, 1.1, 6.6, 5.9],
-  ["Nova R", 1419, 15, 315, 26, 1.1, 6.8, 6],
-  ["Bajra Turbo", 920, 23, 328, 32, 1.19, 7.8, 6.6],
-  ["Veloce V12", 1731, 18.2, 340, 31, 1.14, 6.8, 6],
-  ["M Touring", 1605, 16.9, 306, 30, 1.14, 6.5, 5.3],
-  ["Carrera Club", 1450, 17.6, 324, 32, 1.17, 7, 6.1],
-  ["Porsche 911 Carrera 4S", 1465, 16.6, 297, 32, 1.19, 7.1, 6.4],
-].map(([name, m, a, v, b, g, s, r], i) => ({
-  name: String(name),
-  mass: +m,
-  halfLength: [
-    2.13, 1.96, 2.47, 2.38, 2, 2.31, 2.245, 2.27, 1.779, 2.38, 2.32, 2.245,
-    2.2455,
-  ][i],
-  halfWidth: [
-    0.91, 0.87, 0.99, 0.96, 0.92, 0.93, 0.974, 0.97, 1, 1.01, 0.925, 0.96,
-    0.926,
-  ][i],
-  deck: [
-    0.83, 0.75, 0.96, 0.87, 0.99, 0.97, 0.79, 0.8, 1.52, 0.81, 0.92, 0.77, 0.74,
-  ][i],
-  acc: +a,
-  max: +v,
-  brake: +b,
-  grip: +g,
-  steer: +s,
-  recovery: +r,
-  type:
-    ["Street", "Muscle", "Rally", "Super"][i >> 1] ||
-    ["Auto rickshaw", "V12 Supercar", "Sport sedan", "GT Coupe", "AWD Coupe"][
-      i - 8
-    ],
-  color: [
-    "#ff5725",
-    "#ffd240",
-    "#de4728",
-    "#4589ed",
-    "#42d3ad",
-    "#fe8433",
-    "#a67bff",
-    "#ffce33",
-    "#ffd130",
-    "#bcfa24",
-    "#299bff",
-    "#ff3845",
-    "#c3cdd8",
-  ][i],
-}));
 export const routes = [
   "Breakwater Run",
   "Night Freight",
@@ -497,7 +444,7 @@ export function move(p: Driver, input: Input, track: Track, dt: number) {
 // between tyre direction and actual motion is the slip angle.
 export function grip(p: Driver, t: Track) {
   return (
-    cars[p.car].grip *
+    (cars[p.car].grip + cars[p.car].aero * Math.min(1, (p.v / 80) ** 2)) *
     (t.id === 6 ? 0.7 : t.id === 1 ? 0.93 : 1) *
     (p.slip ? 0.42 : 1)
   );
@@ -506,7 +453,7 @@ export function steeringRate(p: Driver, t: Track) {
   const speed = Math.abs(p.v),
     c = cars[p.car];
   return Math.min(
-    speed * 0.095,
+    (speed * 0.235) / c.wheelbase,
     1.38,
     ((39 + c.steer * 1.7) * grip(p, t)) / Math.max(1, speed),
   );
@@ -516,8 +463,9 @@ export function roadSpeed(p: Driver, t: Track) {
 }
 export function gear(p: Driver) {
   return Math.min(
-    6,
-    1 + Math.floor(((Math.abs(p.v) * 3.6) / cars[p.car].max) * 6),
+    cars[p.car].gears,
+    1 +
+      Math.floor(((Math.abs(p.v) * 3.6) / cars[p.car].max) * cars[p.car].gears),
   );
 }
 function integrate(p: Driver, input: Input, track: Track, dt: number) {
@@ -541,9 +489,15 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const base = c.max / 3.6;
   const vmax = base + (p.tow ? 32 : p.boost ? 23 : p.draft > 0.1 ? 7 : 0);
   const rpm = speed / base;
-  const drive =
-    (c.acc * (0.74 + 0.26 * Math.min(1, speed / 14))) / (1 + 0.54 * rpm * rpm);
-  const drag = 0.42 + c.acc * 0.545 * rpm * rpm;
+  // Limit launch by traction, then by available power at the wheels.
+  // At terminal speed the road load balances full throttle.
+  const power = (c.kw * 850) / c.mass;
+  const drive = Math.min(
+    c.acc * (0.88 + 0.12 * Math.min(1, speed / 12)),
+    power / Math.max(1, speed),
+  );
+  const drag = 0.15 + (Math.min(c.acc, power / base) - 0.15) * rpm * rpm;
+  const brake = c.brake * (1 + c.aero * rpm * rpm * 2);
   const rolling =
     drag +
     (p.drifting ? 4 : 0) +
@@ -552,7 +506,7 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     Math.abs(p.steer) * speed * 0.037;
   const force =
     p.throttle * (p.v < 0 ? c.brake : drive) * (p.slow ? 0.35 : 1) -
-    input.brake * (p.v > 0 ? c.brake * Math.min(1, g) : 8) +
+    input.brake * (p.v > 0 ? brake * Math.min(1, g) : 8) +
     (!p.slow ? (p.tow ? 38 : p.boost ? 24 : 0) : 0) -
     dir * Math.min(rolling, speed / dt);
   const next = clamp(p.v + force * dt, -13, Math.max(vmax, p.v - 13 * dt));
@@ -573,14 +527,14 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const escape = !p.air && p.rail > 0;
   if (escape) {
     p.slide = 0;
-    p.steer = normal * Math.max(normal * p.steer, Math.abs(input.turn) * 0.75);
+    p.steer = normal * Math.max(normal * p.steer, Math.abs(input.turn) * 0.91);
   }
   const traction = p.air ? 0 : 1 - 0.94 * clamp(p.slide / 0.24, 0, 1);
   const rate =
     steeringRate(p, track) *
     p.steer *
     dir *
-    (p.drifting ? 1.24 : 1) *
+    (p.drifting ? c.drift : 1) *
     (escape ? 1 : traction);
   if (escape) {
     // Restore wheel authority when the outside rail is carrying the car through a tight turn.
@@ -606,7 +560,8 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   // The barrier supplies the normal force while the tyres pull away.
   const support = escape ? Math.abs(track.bend(p.d)) * speed * speed : 0;
   const lateralLimit = dt * ((p.drifting ? 34 : 68) * g * traction + support);
-  const response = (p.drifting ? 2.6 : c.recovery + 5) * g * traction;
+  const response =
+    (p.drifting ? c.slideResponse : c.recovery + 5) * g * traction;
   const wanted = approach(p.side, p.v * Math.sin(p.yaw), response) - p.side;
   let lateral = p.side + clamp(wanted, -lateralLimit, lateralLimit);
   if (escape) {
@@ -636,9 +591,7 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   p.travel -= delta;
   p.side = p.v * Math.sin(p.travel);
   p.rollRate +=
-    (150 * (clamp(ax / (p.car === 8 ? 335 : 475), -0.15, 0.15) - p.roll) -
-      15 * p.rollRate) *
-    dt;
+    (150 * (clamp(ax / c.roll, -0.15, 0.15) - p.roll) - 15 * p.rollRate) * dt;
   p.pitchRate +=
     (170 * (clamp(-force * 0.0016, -0.05, 0.06) - p.pitch) - 17 * p.pitchRate) *
     dt;
@@ -682,11 +635,14 @@ export function pilot(p: Driver, t: Track, lane = 0): Input {
   const c = cars[p.car],
     g = grip(p, t);
   let limit = c.max / 3.6;
-  for (let ahead = 0; ahead <= 200; ahead += 8) {
+  for (let ahead = 0; ahead <= 360; ahead += 8) {
     const k = Math.abs(t.bend(p.d + ahead));
     limit = Math.min(
       limit,
-      Math.sqrt((24 * g) / (k + 0.0001) + Math.max(0, ahead - 18) * 32 * g),
+      Math.sqrt(
+        (24 * g) / (k + 0.0001) +
+          Math.max(0, ahead - 18) * 1.65 * c.brake * Math.min(1, g),
+      ),
     );
   }
   const aim = clamp((lane - p.x) * 0.055, -0.35, 0.35);

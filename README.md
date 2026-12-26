@@ -17,29 +17,21 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 
 ## New circuits and vehicles
 
-The garage has 13 vehicles. Bajra Turbo is a lightweight three-wheel auto with the strongest launch. Veloce V12, M Touring and Carrera Club have distinct bodywork, trim, gearing and handling. Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
+Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
 
-### Vehicle weights
+### Garage
 
-Slot 13 is the Porsche 911 Carrera 4S by [Lionsharp Studios](https://sketchfab.com/3d-models/d01b254483794de3819786d93e0e1ebf), adapted from the supplied Blender archive under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its in-game settings use 1,465 kg and 297 km/h for the 991-generation AWD coupe. See public/CREDITS.txt and tools/porsche.py for adaptation details.
+|Vehicle and reference trim|Engine (cc)|Mass (kg)|0–100 km/h (s)|Top speed (km/h)|
+|---|---:|---:|---:|---:|
+|[Porsche 911 Carrera 4S](https://en.wikipedia.org/wiki/Porsche_911_(991)), 991 PDK|3800|1465|4.30|297|
+|[Suzuki Ciaz](https://en.wikipedia.org/wiki/Suzuki_Ciaz), 1.5 petrol manual|1462|1050|11.00|175|
+|[Fortuner](https://en.wikipedia.org/wiki/Toyota_Fortuner), 2.8 diesel automatic 4×4|2755|2135|9.85|190|
+|F1 2022 Generic, V6 hybrid|1600|798|2.62|350|
+|Bajra Turbo, petrol auto rickshaw|236|400|6.33 to 40 km/h|65|
 
-The other 11 cars are original Blender designs. Their in-game masses use published curb weights of comparable production vehicles. Where a reference lists a range, the table identifies the chosen end. These are gameplay references, not measurements of the fictional cars. Engine performance and grip remain arcade tuning. Bajra Turbo keeps its existing model and 920 kg game setting.
+These are simulation settings. Trim weights and peak performance vary. The F1 and fictional rickshaw use representative specifications. Sprint times are measured in game from rest on a flat straight without boosts. See `src/vehicles.ts` for the braking, steering, roll, grip and slide tuning. Combat and boosts retain arcade physics.
 
-|Car|Mass (kg)|Reference|
-|---|---:|---|
-|Kestrel S|1,270|[Toyota 86, second generation, low end](https://en.wikipedia.org/wiki/Toyota_86)|
-|Vector LX|990|[Mazda MX-5 ND1, 1.5 manual](https://en.wikipedia.org/wiki/Mazda_MX-5_\(ND\))|
-|Baron V8|1,922|[Dodge Challenger SRT Demon, 2018](https://en.wikipedia.org/wiki/Dodge_Challenger_\(2008\))|
-|Rook 440|1,583|[Ford Mustang, sixth generation, low end](https://en.wikipedia.org/wiki/Ford_Mustang_\(sixth_generation\))|
-|Terra RS|1,280|[Toyota GR Yaris, high end](https://en.wikipedia.org/wiki/Toyota_GR_Yaris)|
-|Kodiak X|1,510|[Subaru WRX, second standalone generation, low end](https://en.wikipedia.org/wiki/Subaru_WRX)|
-|Siren GT|1,565|[Ferrari 458](https://en.wikipedia.org/wiki/Ferrari_458)|
-|Nova R|1,419|[McLaren 720S Coupé](https://en.wikipedia.org/wiki/McLaren_720S)|
-|Veloce V12|1,731|[Lamborghini Aventador LP 700-4, European with fluids](https://en.wikipedia.org/wiki/Lamborghini_Aventador)|
-|M Touring|1,605|[BMW M3 E90 manual sedan](https://en.wikipedia.org/wiki/BMW_M3)|
-|Carrera Club|1,450|[Porsche 911 992 GT3, European specification](https://en.wikipedia.org/wiki/Porsche_911_\(992\))|
-
-Run `blender -b -t 3 -P tools/fleet.py` to rebuild the 11 cars. The generator skips slot 8. Match dimensions in `src/shared.ts` to the generator profiles when changing body sizes.
+See [model credits](public/CREDITS.txt). The original F1 GLB is distributed unchanged under CC BY-NC-ND 4.0 for noncommercial play only. To rebuild the sedan or SUV, run Blender with `-b --disable-autoexec -P tools/ciaz.py -- /path/to/original.glb` or use `tools/fortuner.py` with the Legender source. Use `tools/fleet.py` for the rickshaw.
 
 ## Drive
 

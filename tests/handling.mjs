@@ -21,10 +21,6 @@ try {
     "menu",
     "mode1",
     "prev",
-    "prev",
-    "prev",
-    "prev",
-    "prev",
     "choose",
     "prev",
     "prev",
@@ -72,7 +68,7 @@ try {
     trace.map((d) => +d.toFixed(2)),
   );
   assert(trace.length >= 2 && trace.every((d, i) => !i || d >= trace[i - 1]));
-  assert.equal(sample[0].car, 8);
+  assert.equal(sample[0].car, 4);
   assert.equal(await page.evaluate(() => window.race.get().track), 5);
   assert(sample.every((p, i) => p.v > 0 && (!i || p.d > sample[i - 1].d)));
   assert(

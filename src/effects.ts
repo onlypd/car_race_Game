@@ -9,7 +9,14 @@ import {
   V,
 } from "./babylon";
 import { lightningTiming, Bolt, Burst, Patch, Storm } from "./combat";
-import { clamp, colors, Driver, gapOnTrack, Track } from "./shared";
+import {
+  cars as specs,
+  clamp,
+  colors,
+  Driver,
+  gapOnTrack,
+  Track,
+} from "./shared";
 import { glyphs } from "./icons";
 import { settings } from "./config";
 
@@ -630,7 +637,7 @@ export function effects(
         Math.abs(p.v) > 7 &&
         Math.abs(p.d - a.lastD) < 9
       ) {
-        const axle = p.car === 8 ? 1.1 : 1.4;
+        const axle = specs[p.car].wheelbase * 0.52;
         const tyre = (d: number, x: number, yaw: number, side: number) => {
           const u = Math.cos(yaw),
             v = Math.sin(yaw);

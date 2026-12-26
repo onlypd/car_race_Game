@@ -15,7 +15,7 @@ import {
   TransformNode,
 } from "./babylon";
 import { cars } from "./shared";
-import { marque } from "./scenery";
+import { rickshawBadge } from "./scenery";
 
 export function spin(canvas: HTMLCanvasElement, id: number) {
   const engine = new Engine(canvas, true, { alpha: true });
@@ -23,8 +23,8 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
   const s = new Scene(engine);
   s.clearColor = new Color4(0, 0, 0, 0);
   const camera = new FreeCamera("studio", new V(0, 2.75, -7.8), s);
-  camera.setTarget(new V(0, id === 8 ? 1 : 0.74, 0));
-  camera.fov = 0.68;
+  camera.setTarget(new V(0, cars[id].tall ? 1 : 0.74, 0));
+  camera.fov = cars[id].halfLength > 2.6 ? 0.82 : 0.68;
   const mat = (hex: string, light = 0) => {
     const m = new StandardMaterial(hex, s);
     m.diffuseColor = C.FromHexString(hex);
@@ -64,11 +64,13 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
   let dead = false;
   const resize = new ResizeObserver(() => engine.resize());
   resize.observe(canvas);
-  const loading = ImportMeshAsync("/car" + id + ".glb", s)
+  const loading = ImportMeshAsync("/" + cars[id].asset + ".glb", s)
     .then((model) => {
       if (dead) return;
+      if (cars[id].asset === "f1-2022")
+        model.meshes[0].scaling.scaleInPlace(5.63 / 7.463);
       model.meshes[0].parent = root;
-      if (id >= 8 && id < 12) marque(s, id, root, mat);
+      if (cars[id].asset === "car8") rickshawBadge(s, root, mat);
       for (const a of model.meshes) {
         const m = a.material;
         if (!(m instanceof PBRMaterial)) continue;
@@ -93,8 +95,9 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
     .catch((e) => {
       if (!dead) {
         console.error(e);
-        canvas.style.background =
-          "center / contain no-repeat url(/car" + id + ".webp)";
+        if (cars[id].asset !== "f1-2022")
+          canvas.style.background =
+            "center / contain no-repeat url(/" + cars[id].asset + ".webp)";
       }
     });
   return () => {

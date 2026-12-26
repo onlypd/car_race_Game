@@ -20,8 +20,8 @@ function driver(id: string, car = 0, x = 0, d = 100, v = 45) {
 const close = (a: number, b: number) =>
   assert(Math.abs(a - b) < 1e-7, `${a} != ${b}`);
 {
-  const a = driver("heavy", 2, -0.9),
-    b = driver("light", 1, 0.9);
+  const a = driver("heavy", 2, -0.88),
+    b = driver("light", 1, 0.88);
   a.side = 10;
   const momentum = () => cars[a.car].mass * a.side + cars[b.car].mass * b.side;
   const before = momentum();
@@ -43,7 +43,7 @@ const close = (a: number, b: number) =>
       b.slide === 0 &&
       Math.abs(b.roll) < 0.005,
   );
-  console.log("10 m/s sideswipe, 1922 kg into 990 kg", {
+  console.log("10 m/s sideswipe, 2135 kg into 1050 kg", {
     launch,
     rollDegrees: (roll * 180) / Math.PI,
     slideDistance: b.x - origin,
@@ -157,13 +157,21 @@ console.log(
   console.log("W on a bend, 0.5 s", { laneOffset: p.x, worldError: error });
 }
 {
+  const straight = {
+    ...t,
+    bend: () => 0,
+    pose: () => ({ ...t.pose(0), h: 0 }),
+    ramps: [],
+  };
   for (let car = 0; car < cars.length; car++) {
     const p = driver("weave", car, 0, 0, 0);
-    move(p, drive, t, dt);
+    move(p, drive, straight, dt);
     assert(p.throttle > 0 && p.throttle < 0.2);
     let n = 1;
-    while (p.v < 100 / 3.6 && n++ < 360) move(p, drive, t, dt);
-    assert(n < 360);
+    const target = cars[car].max < 100 ? 40 : 100;
+    while (p.v < target / 3.6 && n++ < 960) move(p, drive, straight, dt);
+    assert(n < 960);
+    assert(Math.abs(n * dt - cars[car].sprint) < 0.02, cars[car].name);
     const start = p.d;
     for (let j = 0; j < 10; j++) {
       const turn = j % 2 ? 1 : -1;
@@ -171,19 +179,19 @@ console.log(
         const d = p.d,
           v = p.v,
           yaw = p.yaw;
-        move(p, { ...drive, turn }, t, dt);
+        move(p, { ...drive, turn }, straight, dt);
         assert(p.d > d && p.d - d < 1.2 && Math.abs(p.v - v) < 0.45);
         assert(Math.abs(p.yaw - yaw) < 0.03);
       }
       assert(Math.sign(p.steer) === turn);
     }
     assert(p.contacts === 0);
-    if (car === 0 || car === 8)
-      console.log(
-        cars[car].name,
-        "0–100 km/h and 10 alternating W+A / W+D inputs",
-        { seconds: n / 60, progress: p.d - start },
-      );
+
+    console.log(
+      cars[car].name,
+      "0–" + target + " km/h and 10 alternating W+A / W+D inputs",
+      { seconds: n / 60, progress: p.d - start },
+    );
   }
 }
 {
@@ -424,7 +432,9 @@ for (const [course, d, x, normal] of [
     p.yaw = -normal * 1.2;
     p.steer = -normal;
     p.slide = 0.5;
-    for (let i = 0; i < 60; i++) move(p, { ...drive, turn: normal }, track, dt);
+    // Compare clearance after the same distance, allowing slower vehicles time to launch.
+    for (let i = 0; i < 150 && p.d < d + 4; i++)
+      move(p, { ...drive, turn: normal }, track, dt);
     assert(
       (p.x - x) * normal > 0.85 && p.d > d + 2,
       JSON.stringify({ course, car, x, end: p.x, v: p.v }),

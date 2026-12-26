@@ -1,6 +1,6 @@
 APEX RIOT  /  asset ledger
 Paths relative to public/ (or to the deployed site root). Adapted and redistributed
-for gameplay. Codes below allow commercial redistribution and adaptation.
+for gameplay. See each asset license. F1 2022 Generic is noncommercial and no-derivatives.
 CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/ (credit optional)
 BY 3.0  https://creativecommons.org/licenses/by/3.0/
 BY 4.0  https://creativecommons.org/licenses/by/4.0/
@@ -10,9 +10,9 @@ ORIGINAL ART AND AUDIO  /  Apex Riot
 portrait.webp • Billboard artwork adapted from a supplied portrait using OpenAI ImageGen
 sky6.webp, sky7.webp • Original glacier and volcano skies made with OpenAI ImageGen
 strike.ogg • Lightning effect created with OpenAI Sound
-car0–11.glb • Original vehicles generated with Blender using tools/fleet.py
+car8.glb • Original vehicles generated with Blender using tools/fleet.py
 Stylized marque graphics in src/scenery.ts. Trademarks belong to their respective owners.
-car0–11.webp and view5–7.webp • In-game captures
+car8.webp and view5–7.webp • In-game captures
 ignition.webp • Title artwork created with OpenAI ImageGen, encoded as WebP
 overdrive.ogg • Overdrive, an original 32 s instrumental lobby loop made with OpenAI Sound
 pulse.ogg and crunch.ogg • Original projectile and collision effects made with OpenAI Sound
@@ -410,3 +410,17 @@ archive. Rescaled, optimized geometry and textures, separated wheels, revised
 materials and lighting, rendered preview. Original and adapted model and
 preview licensed under Creative Commons Attribution-ShareAlike 4.0 International.
 https://creativecommons.org/licenses/by-sa/4.0/
+
+F1 2022 Generic • TheoDevF1 (https://sketchfab.com/TheoDevF12)
+https://sketchfab.com/3d-models/f1-2022-generic-9b2fc584679e468ca3a7cb98a75857d2
+f1-2022.glb • Distributed unchanged for noncommercial use, CC BY-NC-ND 4.0
+https://creativecommons.org/licenses/by-nc-nd/4.0/
+This asset is excluded from any commercial permissions for other assets.
+
+2020 Toyota Fortuner Legender • David_Holiday (https://sketchfab.com/David_Holiday)
+https://sketchfab.com/3d-models/2020-toyota-fortuner-legender-3d9701bc2610466198f2cea996bd0fdc
+fortuner.glb • CC BY 4.0, scaled, reduced polygons, revised materials and wheel pivots.
+
+2021 Suzuki Ciaz • BHP3D (https://sketchfab.com/BHP3D)
+https://sketchfab.com/3d-models/2021-suzuki-ciaz-aa0d768ba98b4438b20b60267673df36
+ciaz.glb • CC BY 4.0, scaled, reduced polygons, revised materials and wheel pivots.

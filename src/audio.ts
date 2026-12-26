@@ -130,12 +130,12 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
   if (next !== count && next >= 0)
     play(next ? "bong_001" : "confirmation_001", 0, next ? 1 : 1.4);
   count = next;
-  const k = [1, 0.74, 0.91, 1.26, 1.13, 1.04, 1.08][p.car >> 1] ?? 1,
+  const k = cars[p.car].pitch,
     load = (Math.abs(p.v) * 3.6) / cars[p.car].max,
     rpm =
       0.58 +
       0.18 * p.throttle +
-      Math.min(1.34, (load * 6) / (gear(p) + 0.18)) * 0.99 +
+      Math.min(1.34, (load * cars[p.car].gears) / (gear(p) + 0.18)) * 0.99 +
       0.25 * load;
   const gas = p.throttle;
   low(0.39 - gas * 0.17, k * rpm);
@@ -167,7 +167,7 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
     if (q !== p)
       rivals[i++]?.(
         q.online ? vol * 0.17 : 0,
-        0.86 + q.v * 0.014 + q.car * 0.045,
+        0.86 * cars[q.car].pitch + q.v * 0.014,
         dx,
       );
     if (q.seq && last.get(q.id) !== q.seq) {

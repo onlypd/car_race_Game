@@ -1,4 +1,3 @@
-import { cars as vehicleSpecs } from "./shared";
 import {
   C,
   DynamicTexture,
@@ -354,100 +353,23 @@ export function jumps(s: Scene, t: Track, mat: Material) {
   m.freezeWorldMatrix();
 }
 
-export function marque(
-  s: Scene,
-  car: number,
-  body: TransformNode,
-  mat: Material,
-) {
+export function rickshawBadge(s: Scene, body: TransformNode, mat: Material) {
   const tex = new DynamicTexture("marque", 256, s, true);
   const c = tex.getContext();
-  const circle = (r: number, color: string) => {
+  ["#ff790f", "#fff", "#0d9a57"].forEach((color, i) => {
     c.fillStyle = color;
-    c.beginPath();
-    c.arc(128, 128, r, 0, Math.PI * 2);
-    c.fill();
-  };
-  if (car === 8) {
-    ["#ff790f", "#fff", "#0d9a57"].forEach((color, i) => {
-      c.fillStyle = color;
-      c.fillRect(0, 8 + i * 80, 256, 80);
-    });
-    c.fillStyle = "#172777";
-    c.font = "900 64px sans-serif";
-    c.fillText("TURBO", 10, 151);
-  } else if (car === 10) {
-    circle(126, "#ccd5e5");
-    circle(118, "#0f1221");
-    circle(83, "#fff");
-    c.fillStyle = "#147aca";
-    for (const a of [0, Math.PI]) {
-      c.beginPath();
-      c.moveTo(128, 128);
-      c.arc(128, 128, 80, a, a + Math.PI / 2);
-      c.fill();
-    }
-    c.fillStyle = "#fff";
-    c.font = "bold 28px sans-serif";
-    c.fillText("B M W", 84, 42);
-  } else {
-    c.beginPath();
-    c.moveTo(16, 20);
-    c.quadraticCurveTo(128, -4, 240, 20);
-    c.quadraticCurveTo(238, 182, 128, 243);
-    c.quadraticCurveTo(18, 182, 16, 20);
-    c.fillStyle = "#191625";
-    c.fill();
-    c.lineWidth = 12;
-    c.strokeStyle = "#ffce54";
-    c.stroke();
-    c.clip();
-    c.fillStyle = "#ffce54";
-    c.font = "bold 26px sans-serif";
-    if (car === 11) {
-      c.fillText("PORSCHE", 61, 53);
-      for (let i = 0; i < 6; i++) {
-        c.fillStyle = i % 2 ? "#e83126" : "#ffce54";
-        c.fillRect(24, 67 + i * 27, 209, 16);
-      }
-      circle(53, "#251922");
-      c.fillStyle = "#ffce54";
-      c.font = "bold 64px sans-serif";
-      c.fillText("P", 106, 151);
-    } else {
-      c.fillText("LAMBORGHINI", 36, 54);
-      c.beginPath();
-      c.moveTo(45, 71);
-      for (const [x, y] of [
-        [93, 107],
-        [165, 107],
-        [211, 71],
-        [188, 120],
-        [162, 137],
-        [150, 184],
-        [113, 184],
-        [94, 137],
-        [68, 120],
-      ])
-        c.lineTo(x, y);
-      c.fill();
-    }
-  }
+    c.fillRect(0, 8 + i * 80, 256, 80);
+  });
+  c.fillStyle = "#172777";
+  c.font = "900 64px sans-serif";
+  c.fillText("TURBO", 10, 151);
   tex.update();
   tex.hasAlpha = true;
   const m = mat("#ffffff", 0.15);
   m.diffuseTexture = tex;
   m.useAlphaFromDiffuseTexture = true;
-  const a = M.CreatePlane(
-    "emblem",
-    { width: car === 8 ? 0.65 : 0.19, height: car === 8 ? 0.27 : 0.19 },
-    s,
-  );
+  const a = M.CreatePlane("emblem", { width: 0.65, height: 0.27 }, s);
   a.parent = body;
   a.material = m;
-  a.position.set(
-    0,
-    car === 8 ? 1.52 : vehicleSpecs[car].deck - 0.1,
-    car === 8 ? -1.8 : -vehicleSpecs[car].halfLength - 0.05,
-  );
+  a.position.set(0, 1.52, -1.8);
 }
