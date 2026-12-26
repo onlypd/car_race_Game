@@ -19,9 +19,9 @@ Run `npm run laps` for the measurements. These are automated standing starts wit
 
 ## Impact and item checks
 
-Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 5.19° of roll and moved 1.23 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
+Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 5.15° of roll and moved 1.23 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
 
-The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
+The outside-rail test starts at 68 m/s with steering initially pointed at the wall. All 12 vehicles must pull at least 0.5 m clear within half a second on both of the tightest left and right turns on four circuits. The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
 
 A 0.5 s throttle-only run starting at 40 m/s through a Breakwater bend moved 2.05 m off the centreline while deviating 0.86 mm from the initial world heading line. Ten alternating 150 ms steering inputs starting at 100 km/h produced no reverse step in any of the 12 vehicles. Standing starts to 100 km/h took 2.50 s for Kestrel S and 1.55 s for Bajra Turbo. The ramp test peaked at 2.76 m over the deck. Item tests include two-direction moving targets and out-of-range misses, three Lightning strikes, late entry, slow duration, 42-tick pickup respawn and the draft threshold for Slingshot.
 
@@ -56,7 +56,7 @@ npm run build
 - Eight network clients, zero humans and zero bots connected via colyseus.js on Night Freight. The opening left and right items each had one owner despite the pack passing simultaneously. Public matchmaking was isolated from a private room. Lobby and race host transfer and refusal of a late join passed. This check stops after the opening pickups.
 - A separate eight-racer browser run used zero humans, one Playwright-controlled client and seven server bots. The menu check used keyboard Enter, mouse buttons, solo practice, lap selection, W and Escape. It changed shadows and motion blur in race options and returned to the running race. No physical controller, NAT crossing or public deployment was tested.
 - The uninstrumented production client was also tested using tests/release.mjs against a local TEST_RATE=6 server. Two Chromium contexts went through the real menu, entered different names and cars, created and joined by code, readied, started, held W and returned identical results. Diagnostic API absence was asserted.
-- The effects test renders all seven items with bloom, checks for browser errors and exercises dynamic resolution with synthetic frame intervals. Set CAPTURES to an existing directory to save screenshots.
+- The effects test renders all nine items with bloom, checks for browser errors and exercises dynamic resolution with synthetic frame intervals. Set CAPTURES to an existing directory to save screenshots.
 - These are development and release-candidate checks. Test runs span multiple revisions. A fresh release build omits the diagnostic API.
 
 ## Earlier performance measurements

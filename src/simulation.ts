@@ -102,8 +102,20 @@ export class Simulation {
     this.onMessage("use", (c, command) => {
       const i = command?.slot ?? command;
       let p = this.get(c);
-      if (p && this.phase === "race" && !p.finish && (i === 0 || i === 1))
-        this.combat.use(p, i, command?.backward === true);
+      if (
+        p &&
+        this.phase === "race" &&
+        !p.finish &&
+        (i === 0 || i === 1 || i === 2)
+      )
+        this.combat.use(
+          p,
+          i,
+          command?.backward === true,
+          this.drivers,
+          this.track.len,
+          command?.forward === true,
+        );
     });
     this.onMessage("reset", (c) => {
       let p = this.get(c);
@@ -132,6 +144,7 @@ export class Simulation {
           p.tow =
             0;
         p.air = false;
+        p.rail = 0;
         p.reset = 2;
       }
     });
@@ -228,7 +241,8 @@ export class Simulation {
         p.charge = 0;
         say(p, "Slingshot fired");
       }
-      if (ai && p.slots[0] >= 0 && !p.cd && p.d % 60 < 4) this.combat.use(p, 0);
+      if (ai && p.slots[0] >= 0 && !p.cd && p.d % 60 < 4)
+        this.combat.use(p, 0, false, this.drivers, t.len);
       move(p, ai || this.inputs.get(p.id) || blank(), t, dt);
     }
     // Run each pair once after all cars have moved to the same instant.

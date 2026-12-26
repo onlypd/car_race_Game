@@ -1,3 +1,6 @@
+import { climate } from "./climate";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { roadside, wildlife, marque, jumps } from "./scenery";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { effects } from "./effects";
@@ -138,6 +141,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         );
     }
     mesh.material = m;
+    mesh.receiveShadows = true;
     mesh.freezeWorldMatrix();
   }
   const road = mat(ice ? "#a4caff" : fire ? "#634851" : "#777787");
@@ -198,15 +202,22 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     night || ice ? "#53eaff" : fire ? "#ff641a" : "#ffd986",
     1.8,
   );
+  const flow = climate(s, t, sun, water, env, xyz);
   const packs = [
     ["ship-ocean-liner", "tree_palmDetailedTall", "building-d", "building-k"],
     ["cargo-pile-a", "building-d", "ship-ocean-liner"],
-    ["rock_largeA", "cactus_tall"],
-    ["tree_pineTallA_detailed", "rock_largeA"],
+    ["outcrop", "cactus_tall"],
+    [ice ? "snowFir" : "ridgeFir", "outcrop"],
     ["building-a", "building-k", "building-d"],
-    ["building-d", "building-k", "building-a", "tree_palmDetailedTall"],
-    ["rock_largeA", "tree_pineTallA_detailed"],
-    ["rock_largeA"],
+    [
+      "district",
+      "building-d",
+      "building-k",
+      "building-a",
+      "tree_palmDetailedTall",
+    ],
+    ["outcrop", ice ? "snowFir" : "ridgeFir"],
+    ["outcrop"],
   ];
   const shapes = new Map<string, Matrix[]>();
   let seed = t.id + 27;
@@ -371,7 +382,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         let size = 9 + rnd() * 14;
         if (h === -1 || u < 0.21 || u > 0.43)
           place(
-            "rock_largeA",
+            "outcrop",
             d,
             h * (23 + size),
             -6,
@@ -388,19 +399,32 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         for (let h of [-1, 1]) {
           for (let j = 0; j < 3; j++)
             place(
-              "tree_pineTallA_detailed",
+              ice ? "snowFir" : "ridgeFir",
               d + rnd() * 11,
               h * (14 + j * 13 + rnd() * 7),
               -2,
               10 + rnd() * 17,
             );
-          if (d % 24 === 0) place("rock_largeA", d, h * 29, -4, 6);
+          if (d % 24 === 0) place("outcrop", d, h * 29, -4, 6);
         }
       } else {
         block("wall", d, 0, -52, 19, 104, 14);
         if (d % 72 === 0) block("wall", d, 13, 1, 6, 12, 10);
       }
     } else if (t.id === 5) {
+      if (d % 24 === 0 && (u < 0.23 || (u > 0.52 && u < 0.74)))
+        for (const side of [-1, 1])
+          place(
+            "district",
+            d,
+            side * 19.2,
+            -0.75,
+            15.6,
+            10 + rnd() * 5,
+            10,
+            Math.PI / 2,
+          );
+
       for (const h of [-1, 1]) {
         if (d % 36 === 0)
           place(
@@ -421,7 +445,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       for (const h of [-1, 1]) {
         const scale = 4 + rnd() * 9;
         place(
-          "rock_largeA",
+          "outcrop",
           d,
           h * (26 + scale),
           -3,
@@ -431,7 +455,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           rnd() * 3,
         );
         if (ice && rnd() < 0.5)
-          place("tree_pineTallA_detailed", d, h * 20, -1, 8 + 12 * rnd());
+          place(ice ? "snowFir" : "ridgeFir", d, h * 20, -1, 8 + 12 * rnd());
         if (d % 48 === 0)
           for (let k = 0; k < 3; k++) {
             const w = 1 + rnd() * 3;
@@ -540,7 +564,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   })) {
     const list = shapes.get(name);
     if (!list) continue;
-    let box = M.CreateBox(name, {}, s);
+    let box = name.startsWith("round-")
+      ? M.CreateSphere(name, { diameter: 1, segments: 6 }, s)
+      : M.CreateBox(name, {}, s);
     box.material = m;
     instances(box, list);
   }
@@ -560,9 +586,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           m.roughness = 0.95;
           m.backFaceCulling = false;
           m.environmentIntensity = 0.35;
-          if (t.id === 2 && key === "rock_largeA")
-            m.albedoColor = col("#b6552c");
-          if (key === "rock_largeA" && (ice || fire))
+          if (t.id === 2 && key === "outcrop") m.albedoColor = col("#b6552c");
+          if (key === "outcrop" && (ice || fire))
             m.albedoColor = col(ice ? "#6faccf" : "#321323");
           if (night) m.emissiveColor = new C(0.021, 0.028, 0.06);
         }
@@ -703,6 +728,25 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       return { tag, root, brakes, wheels, body };
     }),
   );
+  sun.shadowMinZ = 0.2;
+  sun.shadowMaxZ = 170;
+  sun.shadowFrustumSize = 98;
+  const shadow = new ShadowGenerator(opt.preset === 3 ? 2048 : 1024, sun);
+  shadow.usePercentageCloserFiltering = true;
+  shadow.bias = 0.00045;
+  shadow.normalBias = 0.028;
+  shadow.setDarkness(0.34);
+  for (const node of nodes)
+    for (const mesh of node.body.getChildMeshes()) {
+      mesh.receiveShadows = true;
+      shadow.addShadowCaster(mesh, false);
+    }
+  for (const { m } of sectors)
+    if (
+      ["steel", "wall"].includes(m.name) ||
+      (t.id === 5 && m.name.includes("Cube"))
+    )
+      shadow.addShadowCaster(m, false);
   const drawEffects = effects(
     s,
     t,
@@ -753,6 +797,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     slowFrames = fastFrames = 0;
   }
   function configure() {
+    s.shadowsEnabled = opt.shadows;
     scale = opt.scale;
     slowFrames = fastFrames = 0;
     engine.setHardwareScalingLevel(1 / opt.scale);
@@ -874,6 +919,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           );
       }
       shock = Math.max(0, shock - dt * 4.5);
+      sun.position = xyz(me.d + 18).subtract(sun.direction.scale(78));
+      flow(performance.now() * 0.001);
       animate(me.d, performance.now() * 0.001);
       cam.fov +=
         (0.82 + me.v * 0.0014 + (me.boost ? 0.09 : 0) - cam.fov) *
@@ -900,7 +947,10 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           let n = 0;
           for (const a of list) {
             const u = a.m;
-            if ((u[12] - p.x) ** 2 + (u[14] - p.z) ** 2 < 325 ** 2) {
+            if (
+              (u[12] - p.x) ** 2 + (u[14] - p.z) ** 2 <
+              (m.name.includes("Cube") ? 155 : 325) ** 2
+            ) {
               buffer.set(u, n);
               n += 16;
             }

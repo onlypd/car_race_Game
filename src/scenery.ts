@@ -129,20 +129,44 @@ export function roadside(
           "green",
           "yellow",
         ][Math.floor(random() * 6)];
-        put("black", z, x, base + 0.4, 0.35, 0.88, 0.36);
-        put(shirt, z, x, y, 0.51, 0.74, 0.5);
-        put("skin", z, x, y + 0.56, 0.33, 0.37, 0.33);
-        put("black", z, x, y + 0.74, 0.37, 0.14, 0.35);
-        for (const k of [-1, 1])
-          put(
+        const round = (
+          key: string,
+          depth: number,
+          offset: number,
+          level: number,
+          w: number,
+          height: number,
+          l: number,
+        ) => {
+          const group = "round-" + key;
+          palette[group] = palette[key];
+          put(group, depth, x + offset, level, w, height, l);
+        };
+        for (const k of [-1, 1]) {
+          round("black", z + 0.11 * k, 0, base + 0.35, 0.25, 0.96, 0.204);
+          const raised = random() > 0.51;
+          round(
             shirt,
-            z + k * 0.35,
-            x,
-            y + (random() > 0.51 ? 0.38 : -0.08),
-            0.18,
-            0.67,
-            0.16,
+            z + 0.254 * k,
+            0,
+            y + (raised ? 0.26 : -0.09),
+            0.185,
+            0.59,
+            0.183,
           );
+          round(
+            "skin",
+            z + 0.3 * k,
+            -side * 0.04,
+            y + (raised ? 0.58 : -0.34),
+            0.14,
+            0.4,
+            0.14,
+          );
+        }
+        round(shirt, z, 0, y, 0.45, 0.84, 0.49);
+        round("skin", z, 0, y + 0.54, 0.29, 0.37, 0.28);
+        round("black", z, side * 0.032, y + 0.66, 0.31, 0.21, 0.31);
       }
     }
   }

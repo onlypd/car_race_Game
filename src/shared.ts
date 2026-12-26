@@ -282,7 +282,11 @@ export function circuit(id: number) {
     };
   }
   const drops = Array.from({ length: Math.floor(len / 240) }, (_, i) =>
-    [-4, 0, 4].map((x, j) => ({ x, d: 100 + i * 240, item: (i + j) % 7 })),
+    [-4, 0, 4].map((x, j) => ({
+      x,
+      d: 100 + i * 240,
+      item: (i + j) % items.length,
+    })),
   ).flat();
   const ramps: { d: number; x: number }[] = [];
   for (let start = 160; start < len - 210; start += 780) {
@@ -341,6 +345,7 @@ export function racer(
     pitch: 0,
     pitchRate: 0,
     slide: 0,
+    rail: 0,
     impact: 0,
     contacts: 0,
     hardest: 0,
@@ -351,7 +356,8 @@ export function racer(
     heal: 0,
     lap: 0,
     gate: 0,
-    slots: [-1, -1],
+    slots: [-1, -1, -1],
+    shunts: 0,
     boost: 0,
     shield: 0,
     slip: 0,
@@ -421,6 +427,10 @@ export function collide(a: Driver, b: Driver, length: number) {
   b.d += depth * nz * (1 - f);
   const closing = (a.side - b.side) * nx + (a.v - b.v) * nz;
   if (closing <= 0) return;
+  if (closing > 1.6) {
+    a.shunts++;
+    b.shunts++;
+  }
   const impulse = closing * 1.24;
   kick(a, -nx * impulse * f, -nz * impulse * f);
   kick(b, nx * impulse * (1 - f), nz * impulse * (1 - f));
@@ -438,7 +448,8 @@ function barrier(p: Driver, edge: number, normal: number, dt: number) {
     p.v *= Math.exp(-dt * (0.42 + outward * 0.85));
     p.yaw *= Math.exp(-dt * 2.8 - speed * 0.024);
   }
-  p.steer *= 0.35;
+  // Do not suppress countersteering on successive barrier contacts.
+  if (p.steer * normal < 0) p.steer *= 0.35;
   p.travel = Math.asin(clamp(p.side / (p.v || 1)));
 }
 
@@ -512,17 +523,51 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     dir * Math.min(rolling, speed / dt);
   const next = clamp(p.v + force * dt, -13, Math.max(vmax, p.v - 13 * dt));
   const traction = p.air ? 0 : 1 - 0.94 * clamp(p.slide / 0.24, 0, 1);
+  const inwardInput = input.turn * p.x < 0;
+  p.rail = inwardInput
+    ? Math.abs(p.x) >= 7.94
+      ? 0.32
+      : Math.max(0, p.rail - dt)
+    : 0;
+  const escape = !p.air && p.rail > 0 && Math.abs(p.x) > 6.5;
   const rate =
-    steeringRate(p, track) * p.steer * dir * (p.drifting ? 1.4 : 1) * traction;
+    steeringRate(p, track) *
+    p.steer *
+    dir *
+    (p.drifting ? 1.24 : 1) *
+    (escape ? 1 : traction);
+  if (escape) {
+    // Restore wheel authority when the outside rail is carrying the car through a tight turn.
+    const inward = -Math.sign(p.x);
+    p.yaw = inward * Math.max(0, inward * p.yaw);
+    p.slide = Math.min(0.04, p.slide);
+    p.yaw +=
+      inward *
+      Math.abs(input.turn) *
+      clamp(inward * track.bend(p.d) * roadSpeed(p, track), 0, 2.1) *
+      dt;
+  }
   p.yaw += rate * dt;
   // Move the velocity towards the wheel heading, within the available
   // tyre force. Handbrake releases the rear axle and permits oversteer.
   const oldSide = p.side;
 
-  const lateralLimit = dt * (p.drifting ? 34 : 68) * g * traction;
+  // The barrier supplies the normal force while the tyres pull away.
+  const support = escape ? Math.abs(track.bend(p.d)) * speed * speed : 0;
+  const lateralLimit = dt * ((p.drifting ? 34 : 68) * g * traction + support);
   const response = (p.drifting ? 2.6 : c.recovery + 5) * g * traction;
   const wanted = approach(p.side, p.v * Math.sin(p.yaw), response) - p.side;
-  const lateral = p.side + clamp(wanted, -lateralLimit, lateralLimit);
+  let lateral = p.side + clamp(wanted, -lateralLimit, lateralLimit);
+  if (escape) {
+    const normal = -Math.sign(p.x);
+    const release = Math.min(3.6, speed * 0.085) * Math.abs(input.turn);
+    lateral =
+      normal *
+      Math.max(
+        normal * lateral,
+        Math.min(release, Math.max(0, normal * oldSide) + dt * (support + 11)),
+      );
+  }
   p.travel = Math.asin(
     clamp(lateral / (dir * Math.max(speed, 1)), -0.94, 0.94),
   );
@@ -541,7 +586,9 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   p.travel -= delta;
   p.side = p.v * Math.sin(p.travel);
   p.rollRate +=
-    (150 * (clamp(ax / 565, -0.105, 0.105) - p.roll) - 15 * p.rollRate) * dt;
+    (150 * (clamp(ax / (p.car === 8 ? 335 : 475), -0.15, 0.15) - p.roll) -
+      15 * p.rollRate) *
+    dt;
   p.pitchRate +=
     (170 * (clamp(-force * 0.0016, -0.05, 0.06) - p.pitch) - 17 * p.pitchRate) *
     dt;
@@ -610,6 +657,8 @@ export const items = [
   "Repair",
   "Slingshot",
   "Lightning",
+  "Vault",
+  "Repulsor",
 ];
 export const colors = [
   "#ffad36",
@@ -619,6 +668,8 @@ export const colors = [
   "#66ffab",
   "#fff36b",
   "#91a2ff",
+  "#28f9ee",
+  "#ff62c1",
 ];
 export const rank = (a: Driver, b: Driver) =>
   a.finish && b.finish

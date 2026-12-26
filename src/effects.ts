@@ -215,6 +215,12 @@ export function effects(
   });
   let puff = 0,
     smokeAt = 0;
+  const inventory = [-1, 0, 1].map((i) => {
+    const icon = plane("equipped", 0.49, 0.49, signs[0].m);
+    icon.layerMask = 1;
+    icon.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    return icon;
+  });
   const oilMat = decal("slick", (c) => {
     const g = c.createRadialGradient(128, 128, 10, 128, 128, 120);
     for (const [index, color] of [
@@ -398,7 +404,10 @@ export function effects(
   function particles(dt: number) {
     for (const a of rings) {
       if (a.life <= 0 || (a.life -= dt) <= 0) continue;
-      const r = 0.4 + (1 - a.life / 0.42) * 4.3;
+      const r =
+        0.4 +
+        (1 - a.life / 0.42) *
+          (a.color === signs[8].solid.emissiveColor ? 22 : 4.3);
       const pt = (i: number, r: number) =>
         a.pos.add(
           new V(
@@ -505,6 +514,22 @@ export function effects(
         a.lastD = NaN;
         return;
       }
+      if (p.id === me.id)
+        inventory.forEach((icon, k) => {
+          const n = p.slots[k] ?? -1;
+          icon.setEnabled(n >= 0);
+          if (n < 0) return;
+          icon.material = signs[n].m;
+          const h = t.pose(p.d).h + p.yaw;
+          const x = (k - 1) * 0.61;
+          icon.position = roots[i].position.add(
+            new V(
+              x * Math.cos(h) - 2.54 * Math.sin(h),
+              1.09 + 0.045 * Math.sin(now * 4 + k),
+              -x * Math.sin(h) - 2.54 * Math.cos(h),
+            ),
+          );
+        });
       a.shade.setEnabled(settings.shadows);
       a.shade.position.y = 0.058 - p.lift;
       a.shade.scaling.setAll(1 / (1 + p.lift * 0.19));

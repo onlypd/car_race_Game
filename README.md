@@ -23,13 +23,14 @@ The garage has 12 vehicles. Bajra Turbo is a lightweight three-wheel auto with t
 
 |Action|Keyboard|Standard gamepad|
 |---|---|---|
-|Steer|A / D or arrows|Left stick|
-|Accelerate / brake, then reverse|W / S or arrows|RT / LT|
+|Steer|A / D or ← / →|Left stick|
+|Accelerate / brake, then reverse|W / S|RT / LT|
 |Drift|Space|A|
 |Rear view|C|Y|
 |Recover on course|R|B|
-|Items|Q / E|LB / RB|
-|Fire Pulse behind|Shift or C + Q / E|Y + LB / RB|
+|Items|Q / E / F|LB / RB / X|
+|Fire behind|Shift or C + Q / E / F|Y + LB / RB / X|
+|Use first occupied slot|↑ forward or ↓ backward|Select slot directly|
 |Options|Esc|Start|
 |Menu|Arrow keys, Enter, Esc, mouse|D-pad, A, B|
 
@@ -46,12 +47,14 @@ Steer into bends early. Brake when a warning appears. Staying on the throttle wi
 |Surge|2.3 seconds of thrust. Save for exits.|
 |Aegis|Block Pulse from either direction for 5 seconds. Wait for the blue field to expire before firing.|
 |Pulse|Fire forward or backward. Pulse homes on a rival within a narrow cone up to 55 m away. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
-|Slick|Throw a purple pod behind you. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
+|Slick|Throw a purple pod behind you, or ahead using ↑. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
 |Repair|Recover grip, end stun and restore forward speed.|
 |Slingshot|Arm for 10 s. Follow in a rival’s lane at a gap of 4–42 m. Fill the yellow meter with 0.8 s of drafting to launch a 3.4 s boost. Requires a rival.|
-|Lightning|Three strikes hit one spot 20 m ahead at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 4 s. Anyone entering, including the caster, slows for 2 s once per field. Steer around it or clear it on a ramp.|
+|Lightning|Three strikes hit one spot 20 m ahead or behind at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 4 s. Anyone entering, including the caster, slows for 2 s once per field. Steer around it or clear it on a ramp.|
+|Vault|Leap over hazards and traffic. Wait for the tyres to touch down before jumping again.|
+|Repulsor|Knock rivals within 22 m sideways in the selected direction. Aegis blocks the shock.|
 
-Pickups respawn after 0.7 seconds. Both slots share a 0.6 second cooldown. On Metro take the right lane before the orange median at 4.24 km for a narrow boost route. The lanes merge at 4.53 km before the next gate.
+Pickups respawn after 0.7 seconds. All three slots share a 0.6 second cooldown. On Metro take the right lane before the orange median at 4.24 km for a narrow boost route. The lanes merge at 4.53 km before the next gate.
 
 ## Host for friends
 

@@ -16,7 +16,10 @@ car8–11.webp and view5–7.webp • In-game captures
 ignition.webp • Title artwork created with OpenAI ImageGen, encoded as WebP
 overdrive.ogg • Overdrive, an original 32 s instrumental lobby loop made with OpenAI Sound
 pulse.ogg and crunch.ogg • Original projectile and collision effects made with OpenAI Sound
-Seven item emblems • Custom vector artwork in src/icons.ts
+oye.ogg • Hindi collision voice line generated with OpenAI Sound
+district.glb, snowFir.glb, ridgeFir.glb, outcrop.glb • Original Blender street and terrain assets
+Vehicle detailing pass with tools/finish.py on the models listed below
+Nine item emblems • Custom vector artwork in src/icons.ts
 
 VEHICLES  /  Quaternius • CC0 • via Poly Pizza
 Scaled, recentered, split wheel meshes, altered finishes, spoilers on selected cars.

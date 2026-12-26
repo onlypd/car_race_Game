@@ -29,10 +29,10 @@ try {
   const p = racer("a", "Me", 0, 0);
   p.x = 0;
   p.d = 82;
-  for (const n of [0, 1, 2, 3, 4, 5, 6]) {
+  for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
     const c = new Combat();
     p.hit = p.roll = 0;
-    p.slots = [n, -1];
+    p.slots = [n, 7, 8];
     p.cd = p.heal = p.shield = p.boost = p.charge = 0;
     c.use(p, 0);
     if (n === 2) c.step([p], 5500, 0.045);
@@ -81,7 +81,7 @@ try {
   assert.deepEqual(levels, [1, 0.9, 0.5, 0.55, 1]);
   assert.deepEqual(errors, []);
   console.log(
-    "Rendered all seven items with mirror, including a rear-view Slick and an impact",
+    "Rendered all nine items with mirror, including a rear-view Slick and an impact",
   );
 } finally {
   await browser.close();

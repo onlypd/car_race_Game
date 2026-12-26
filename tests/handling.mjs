@@ -8,7 +8,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => errors.push(e.stack));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
@@ -41,6 +41,11 @@ try {
       quality: 95,
     });
   const { sample, trace } = await page.evaluate(async () => {
+    // Stick drift must never swallow a held keyboard turn.
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [{ axes: [0.16], buttons: [] }],
+    });
     const list = [];
     window.race.trace = [];
     const send = (code, down) =>

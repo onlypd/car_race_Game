@@ -90,9 +90,13 @@ export function racing(active: boolean) {
   running = active;
   last.clear();
   impacts.clear();
+  lastShunt = 0;
+  voiceAt = -5;
   if (!race) {
     get("pulse");
     get("strike");
+    get("oye");
+
     get("crunch");
     race = add("rival", music, true);
     low = add("engine", engine, true);
@@ -122,8 +126,15 @@ export function effectsAudio(bursts: Burst[], p: Driver, length: number) {
 }
 let impacts = new Map<string, number>(),
   last = new Map<string, number>();
+let lastShunt = 0,
+  voiceAt = -5;
 export function sound(p: Driver, ds: Driver[], time: number, length: number) {
   if (!running) return;
+  if (p.shunts > lastShunt && time - voiceAt > 3) {
+    play("oye", 0, 1, 1);
+    voiceAt = time;
+  }
+  lastShunt = p.shunts;
   let next = Math.ceil(-time);
   if (count === 10) play("rev", 0, 1, 0.5);
   if (next !== count && next >= 0)
@@ -191,6 +202,9 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
               "drop_001",
               "confirmation_001",
               "open_001",
+              "strike",
+              "maximize_001",
+              "bang",
             ][item] || "error_001",
         dx,
         1,

@@ -139,11 +139,26 @@ const tools = () =>
   small("audio", opt.master ? "volume-2" : "volume-x") +
   small("settings", "settings") +
   "</div>";
+let stopGarage: (() => void) | undefined;
 function show(html: string) {
   if (old === html) return;
   old = html;
   let a = (document.activeElement as HTMLElement)?.dataset.a;
+  stopGarage?.();
+  stopGarage = undefined;
   main.innerHTML = html;
+  if (page === "garage") {
+    const canvas = main.querySelector("canvas")!;
+    // Rapidly scrolling through the roster should only create the final preview.
+    const timer = setTimeout(
+      () =>
+        import("./garage").then(({ spin }) => {
+          if (canvas.isConnected) stopGarage = spin(canvas, car);
+        }),
+      170,
+    );
+    stopGarage = () => clearTimeout(timer);
+  }
   main.className = page;
   if (a)
     main
@@ -208,9 +223,7 @@ function garage() {
   let c = cars[car];
   shell(
     "Garage",
-    '<div class="panel garagebox"><div class="photo" style="background-image:url(/car' +
-      car +
-      '.webp)"></div><div class="row">' +
+    '<canvas class="turntable" aria-label="Rotating vehicle preview"></canvas><div class="panel garagebox"><div class="row">' +
       small("prev", "chevron-left") +
       "<div><label>" +
       c.type +
@@ -223,7 +236,7 @@ function garage() {
       '</div><div class="stats">' +
       [
         "Speed|" + c.max + " km/h",
-        "Power|" + c.acc + " m/s²",
+        "Acceleration|" + c.acc + " m/s²",
         "Mass|" + c.mass + " kg",
         "Grip|" + c.grip,
         "Brakes|" + c.brake + " m/s²",
@@ -578,7 +591,7 @@ function display(now: number) {
         '<div style="--c:' +
         (colors[n] || "#a4aab2") +
         '"><kbd>' +
-        (i ? "E" : "Q") +
+        ["Q", "E", "F"][i] +
         "</kbd>" +
         (n >= 0 ? badge(n) + items[n] : "Empty") +
         "</div>",
@@ -759,7 +772,7 @@ function popup(key: string) {
           .join("") +
         "</div>"
       : key === "help"
-        ? '<div class="instructions">WASD / Arrows · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E · Items<br>Shift + Q / E · Fire Pulse behind you<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+        ? '<div class="instructions">WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
           items
             .map(
               (n, i) =>
@@ -774,10 +787,12 @@ function popup(key: string) {
                   "Boost for 2.3 seconds",
                   "Block Pulse in either direction for 5 seconds",
                   "Homing • 55 m. Shift + Q/E fires back",
-                  "Throw behind • 9 seconds on the road",
+                  "Throw behind or ↑ ahead · lasts 9 s",
                   "Clear disruption and restore speed",
                   "Follow 4–42 m behind for 0.8 s to launch",
                   "3 strikes at 20 m • 2 s slow",
+                  "Vault over hazards and traffic",
+                  "Scatter rivals within 22 m",
                 ][i] +
                 "</span></p>",
             )
@@ -1008,9 +1023,19 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (driveKey(e.code)) pollControls();
-  if (e.code === "KeyQ" || e.code === "KeyE")
+  if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+    e.preventDefault();
+    const slot = me()?.slots.findIndex((n) => n >= 0) ?? -1;
+    if (slot >= 0)
+      send("use", {
+        slot,
+        forward: e.code === "ArrowUp",
+        backward: e.code === "ArrowDown",
+      });
+  }
+  if (["KeyQ", "KeyE", "KeyF"].includes(e.code))
     send("use", {
-      slot: e.code === "KeyQ" ? 0 : 1,
+      slot: ["KeyQ", "KeyE", "KeyF"].indexOf(e.code),
       backward: e.shiftKey || keys.has("KeyC"),
     });
   if (e.code === "KeyR") send("reset");
@@ -1054,7 +1079,11 @@ function reconcileLocal(s: any) {
     const cur = pendingInputs[i];
     const nextTime =
       i + 1 < pendingInputs.length ? pendingInputs[i + 1].time : now;
-    const span = clamp((nextTime - cur.time) / 1000, 0, maxReplay - totalReplay);
+    const span = clamp(
+      (nextTime - cur.time) / 1000,
+      0,
+      maxReplay - totalReplay,
+    );
     totalReplay += span;
     if (span > 0) stepMove(reconciled, cur.input, span);
     if (totalReplay >= maxReplay) break;
@@ -1077,6 +1106,12 @@ function reconcileLocal(s: any) {
   pred.boost = p.boost;
   pred.shield = p.shield;
   pred.stun = p.stun;
+  pred.slow = p.slow;
+  if (pred.air !== p.air) {
+    pred.air = p.air;
+    pred.vy = p.vy;
+    pred.lift = p.lift;
+  }
   pred.slip = p.slip;
   pred.tow = p.tow;
   pred.heal = p.heal;
@@ -1105,6 +1140,7 @@ function pollControls() {
   if (page === "race" && !dialog) {
     if (edge(4)) send("use", { slot: 0, backward: pressed(3) });
     if (edge(5)) send("use", { slot: 1, backward: pressed(3) });
+    if (edge(2)) send("use", { slot: 2, backward: pressed(3) });
     if (edge(1)) send("reset");
     if (edge(9)) nav("Escape");
     let key = (a: string, b: string) => +(keys.has(a) || keys.has(b)),
@@ -1112,11 +1148,10 @@ function pollControls() {
     rear = keys.has("KeyC") || pressed(3);
     input = {
       turn:
-        Math.abs(axis) > 0.11
-          ? axis
-          : key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
-      gas: pad?.buttons[7]?.value || key("KeyW", "ArrowUp"),
-      brake: pad?.buttons[6]?.value || key("KeyS", "ArrowDown"),
+        key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft") ||
+        (Math.abs(axis) > 0.13 ? axis : 0),
+      gas: Math.max(pad?.buttons[7]?.value || 0, +keys.has("KeyW")),
+      brake: Math.max(pad?.buttons[6]?.value || 0, +keys.has("KeyS")),
       drift: keys.has("Space") || pressed(0),
     };
   } else {

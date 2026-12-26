@@ -284,3 +284,44 @@ console.log(
   assert(p.x < 6 && p.v > afterScrape);
   console.log("Barrier drag and steering recovery passed");
 }
+
+for (const i of [0, 5, 6, 7]) {
+  const track = circuit(i);
+  for (const turn of [-1, 1]) {
+    let d = 0;
+    for (let j = 1; j < track.len; j++)
+      if (turn * track.bend(j) > turn * track.bend(d)) d = j;
+    for (let car = 0; car < cars.length; car++) {
+      const p = driver("rail", car, -8 * turn, d, 68);
+      p.yaw = -turn * 0.25;
+      p.steer = -turn;
+      p.slide = 0.5;
+      for (let j = 0; j < 30; j++) move(p, { ...drive, turn }, track, dt);
+      assert(p.x * turn > -7.5, JSON.stringify({ i, car, turn, x: p.x }));
+    }
+  }
+}
+console.log("96 outside barrier recoveries with held throttle passed");
+{
+  const game = new Simulation({ track: 0, laps: 1 });
+  const p = driver("player"),
+    ahead = driver("front", 0, 1, 114),
+    rear = driver("back", 0, 1, 86);
+  game.phase = "race";
+  game.drivers = [p, ahead, rear];
+  assert.equal(p.slots.length, 3);
+  p.slots = [7, 6, 8];
+  const use = (slot: number, backward = false) => {
+    p.cd = 0;
+    game.commands.use({ sessionId: p.id }, { slot, backward });
+  };
+  use(2, true);
+  assert(rear.stun > 0 && ahead.stun === 0 && p.slots[2] === -1);
+  use(1, true);
+  close(game.combat.storms[0].d, 80);
+  use(0);
+  move(p, drive, t, 0.3);
+  assert(p.air && p.lift > 2);
+  move(p, drive, t, 1.1);
+  assert(!p.air && p.lift === 0);
+}

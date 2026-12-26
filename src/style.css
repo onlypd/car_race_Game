@@ -789,3 +789,45 @@ section {
 .hud.launched {
   box-shadow: inset 0 0 6vw #f8ec4588;
 }
+main.garage {
+  background: radial-gradient(
+    ellipse at 76% 48%,
+    #344461 0,
+    #151b2a 29%,
+    #080a10 68%
+  );
+}
+.garage article {
+  width: min(39rem, 43vw);
+}
+canvas.turntable {
+  inset: 14vh 1vw auto auto;
+  width: 49vw;
+  height: 69vh;
+  pointer-events: none;
+}
+.garage .stats {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem 0.8rem;
+}
+.garage .stats > div {
+  border-bottom: 1px solid #ffffff25;
+  padding: 0.28rem 0;
+}
+.garage .stats b {
+  font-size: 1.4rem;
+}
+.slots div {
+  min-width: 6.8rem;
+}
+@media (max-width: 940px) {
+  .slots div {
+    min-width: 0;
+    padding: 0.3rem;
+    gap: 0.22rem;
+    font-size: 0.8rem;
+  }
+  .garage .stats b {
+    font-size: 1rem;
+  }
+}

@@ -83,9 +83,16 @@ export class Combat {
   emit(p: { x: number; d: number }, kind: Burst["kind"], color: number) {
     this.bursts.push({ x: p.x, d: p.d, kind, color });
   }
-  use(p: Driver, i: number, backward = false) {
+  use(
+    p: Driver,
+    i: number,
+    backward = false,
+    drivers: Driver[] = [],
+    length = 1,
+    forward = false,
+  ) {
     const n = p.slots[i];
-    if (n < 0 || p.cd) return;
+    if (n == null || n < 0 || p.cd || (n === 7 && p.air)) return;
     p.slots[i] = -1;
     p.cd = 0.6;
     p.uses++;
@@ -113,14 +120,14 @@ export class Combat {
         this.emit(p, "fire", n);
         break;
       case 3:
-        // Throw backward relative to the moving car. Arm on landing.
+        // Throw relative to the moving car. Arm on landing.
         this.patches.push({
           x: p.x,
-          d: p.d - 2,
+          d: p.d + (forward ? 2 : -2),
           ttl: 9,
           owner: p.id,
           flight: 0.32,
-          speed: p.v - 21,
+          speed: p.v + (forward ? 42 : -21),
         });
         break;
       case 4:
@@ -140,10 +147,41 @@ export class Combat {
       case 5:
         p.charge = 10;
         break;
+      case 7:
+        p.air = true;
+        p.vy = 12;
+        p.jumps++;
+        this.emit(p, "launch", 7);
+        break;
+      case 8:
+        this.emit(p, "launch", 8);
+        for (const q of drivers) {
+          const gap = gapOnTrack(q.d - p.d, length) * (backward ? -1 : 1);
+          if (
+            q === p ||
+            !q.online ||
+            q.finish ||
+            gap < 0 ||
+            Math.hypot(gap, q.x - p.x) > 22 ||
+            q.lift > 2
+          )
+            continue;
+          if (q.shield) {
+            q.blocks++;
+            this.emit(q, "block", 1);
+            continue;
+          }
+          kick(q, (q.x >= p.x ? 1 : -1) * 13, -Math.min(12, Math.max(0, q.v)));
+          q.stun = 0.48;
+          p.hits++;
+          say(q, "Repulsor from " + p.name);
+          this.emit(q, "hit", 8);
+        }
+        break;
       case 6:
         this.storms.push({
           x: p.x,
-          d: p.d + 20,
+          d: p.d + (backward ? -20 : 20),
           owner: p.id,
           age: 0,
           strikes: 0,
