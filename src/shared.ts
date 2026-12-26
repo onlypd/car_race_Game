@@ -1,3 +1,4 @@
+import { apricot } from "./apricot";
 import { cars } from "./vehicles";
 export { cars };
 export const clamp = (n: number, a = -1, b = 1) => Math.max(a, Math.min(n, b)),
@@ -11,8 +12,19 @@ export const routes = [
   "Mumbai Switchback",
   "Glacier Crown",
   "Inferno Rift",
+  "Apricot Hill Raceway",
 ];
-export const lengths = [5500, 5000, 7000, 6000, 6500, 4900, 5800, 5300];
+export const lengths = [
+  5500,
+  5000,
+  7000,
+  6000,
+  6500,
+  4900,
+  5800,
+  5300,
+  apricot.length,
+];
 const layouts = [
   [
     [0, -5],
@@ -159,7 +171,7 @@ const layouts = [
   ],
 ];
 export const jump = { length: 16, halfWidth: 2.55, slope: 0.115 };
-export function circuit(id: number) {
+function generatedPath(id: number) {
   const a = layouts[id],
     len = lengths[id];
   const points: number[][] = [],
@@ -209,7 +221,7 @@ export function circuit(id: number) {
     }
     scale *= len / prev;
   }
-  const path = Array.from({ length: len }, (_, i) => {
+  return Array.from({ length: len }, (_, i) => {
     while (dist[k + 1] < i) k++;
     let t = (i - dist[k]) / (dist[k + 1] - dist[k]);
     const coord = (j: number) =>
@@ -220,6 +232,11 @@ export function circuit(id: number) {
       z: coord(1),
     };
   });
+}
+export function circuit(id: number) {
+  const len = lengths[id];
+  const path =
+    id === 8 ? apricot.map(([x, y, z]) => ({ x, y, z })) : generatedPath(id);
   function at(d: number) {
     return path[mod(Math.round(d), len)];
   }
@@ -268,7 +285,7 @@ export function circuit(id: number) {
   if (id === 5)
     for (const d of [1160, 2550, 3860])
       ramps.push({ d, x: d === 2550 ? -4.6 : 4.6 });
-  return { len, path, pose, bend, drops, ramps, id };
+  return { len, path, pose, bend, drops, ramps, id, edge: id === 8 ? 6.35 : 8 };
 }
 export type Track = ReturnType<typeof circuit>;
 export const blank = () => ({ gas: 0, brake: 0, turn: 0, drift: false });
@@ -513,8 +530,9 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   // Use the nearest actual barrier face, including the central divider.
   const segment = mod(p.d, track.len);
   const split = track.id === 4 && segment >= 4240 && segment < 4530;
-  const left = split && p.x > 2 ? 3.1 : -8;
-  const right = split && p.x <= 2 ? 0.9 : 8;
+  const edge = track.edge;
+  const left = split && p.x > 2 ? 3.1 : -edge;
+  const right = split && p.x <= 2 ? 0.9 : edge;
   const normal = p.x - left < right - p.x ? 1 : -1;
   const clearance = Math.min(p.x - left, right - p.x);
   const inwardInput = input.turn * normal > 0;
@@ -604,7 +622,8 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
       if (section < 4260) p.boost = 2;
     } else if (p.x > 0.9) barrier(p, 0.9, -1, dt);
   }
-  if (Math.abs(p.x) > 8) barrier(p, Math.sign(p.x) * 8, -Math.sign(p.x), dt);
+  if (Math.abs(p.x) > edge)
+    barrier(p, Math.sign(p.x) * edge, -Math.sign(p.x), dt);
   if (p.drifting && Math.abs(p.yaw - p.travel) > 0.045)
     p.driftMetres += Math.max(0, p.d - oldD);
   // Ramp height and ballistic flight are both relative to the deck.

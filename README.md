@@ -17,7 +17,7 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 
 ## New circuits and vehicles
 
-Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
+Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. The eight original circuits have ramps and portrait billboards. Apricot Hill Raceway is the ninth circuit. Its 3.85 km path follows the uploaded road mesh, with a narrower driveable surface and the original pit straight.
 
 ### Garage
 

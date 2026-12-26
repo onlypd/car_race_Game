@@ -15,7 +15,7 @@ for (let i = 0; i < routes.length; i++) {
     while (p.d < t.len && n < 36000) {
       move(p, pilot(p, t), t, 1 / 60);
       n++;
-      assert(Number.isFinite(p.d) && Math.abs(p.x) <= 8);
+      assert(Number.isFinite(p.d) && Math.abs(p.x) <= t.edge);
     }
     assert(p.d >= t.len, car.name);
     return { car: car.name, time: +(n / 60).toFixed(2), walls: p.contacts };

@@ -24,3 +24,4 @@ import "@babylonjs/core/Materials/Textures/Loaders/envTextureLoader";
 import "@babylonjs/loaders/glTF/2.0/glTFLoader";
 import "@babylonjs/loaders/glTF/glTFFileLoader";
 import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_texture_transform";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_unlit";

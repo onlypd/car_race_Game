@@ -2,7 +2,7 @@
 
 ## Circuit sourcing and lap checks
 
-Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). The road mesh, safety barriers, markings, signs, lighting rigs and structural pieces are original geometry. Kenney City Kit Roads straight sections were inspected during sourcing. Curved roads here are generated from the shared centerlines. Exact author, file and source references are in [the asset ledger](public/CREDITS.txt). Preview images in public/view0.webp through view7.webp follow table order.
+Each original course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). The road mesh, safety barriers, markings, signs, lighting rigs and structural pieces are original geometry. Kenney City Kit Roads straight sections were inspected during sourcing. Curved roads here are generated from the shared centerlines. Exact author, file and source references are in [the asset ledger](public/CREDITS.txt). Preview images in public/view0.webp through view7.webp follow table order.
 
 |Circuit|Measured 3D path|One lap|Sky / additional downloaded GLBs (file stems)|
 |---|---:|---:|---|
@@ -14,8 +14,9 @@ Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). 
 |Mumbai Switchback|4,899.97 m|100.53 s|sky0 • building-a, building-k, building-d, tree_palmDetailedTall|
 |Glacier Crown|5,799.99 m|95.12 s|sky6 • tree_pineTallA_detailed, rock_largeA|
 |Inferno Rift|5,299.99 m|94.22 s|sky7 • rock_largeA|
+|Apricot Hill Raceway|3,848.99 m|87.10 s|sky0 • apricot (embedded road and scenery)|
 
-Run `npm run laps` for standing starts at 60 Hz with the racing line pilot and combat disabled. The table shows the Porsche. The test requires all five vehicles to complete all eight tracks without wall contacts.
+Run `npm run laps` for standing starts at 60 Hz with the racing line pilot and combat disabled. The table shows the Porsche. The test requires all five vehicles to complete all nine tracks without wall contacts.
 
 ## Impact and item checks
 

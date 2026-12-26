@@ -55,7 +55,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   const ice = t.id === 6,
     fire = t.id === 7;
   const sky = new Texture(
-    "/sky" + (t.id === 5 ? 0 : t.id) + ".webp",
+    "/sky" + (t.id === 5 || t.id === 8 ? 0 : t.id) + ".webp",
     s,
     false,
     false,
@@ -150,465 +150,482 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   road.diffuseTexture = new Texture("/road.webp", s);
   road.specularColor = col("#504356");
   road.specularPower = 26;
-  strip(-10, 10, 0, 0, road);
   const white = mat("#e4e5ef", 0.25),
     orange = mat(ice ? "#48dafa" : "#ff471e", fire ? 1.55 : 0.45),
     steel = mat("#343542"),
     wall = mat("#97929a");
-  for (let side of [-1, 1]) {
-    strip(9.15 * side, 9.15 * side, -0.25, 1.07, wall);
-    strip(9.12 * side, 9.12 * side, 0.21, 0.58, steel);
-    strip(9.1 * side, 9.1 * side, 0.76, 1.05, orange, 5, 5);
-    strip(9.12 * side, 9.6 * side, 1.07, 1.07, steel);
-    strip(side * 8.48, side * 9.07, 0.037, 0.037, steel);
-    strip(side * 8.48, side * 9.07, 0.049, 0.049, orange, 2.5, 2.5);
-    strip(side * 8.2, side * 8.4, 0.035, 0.035, white);
-    strip(side * 3.05, side * 3.18, 0.03, 0.03, white, 4, 7);
-  }
-  const water = M.CreateGround("sea", { width: 5000, height: 5000 }, s);
-  water.material = mat(
-    ice ? "#95c4ff" : fire ? "#d4310d" : "#3c697a",
-    fire ? 1 : 0,
-  );
+  const sectors: { m: Mesh; list: Matrix[]; buffer: Float32Array }[] = [];
   const night = t.id === 1 || t.id === 4;
-  const mist = [
-    "#ffccac",
-    "#475580",
-    "#ffb982",
-    "#bbccdf",
-    "#a895ac",
-    "#ffcf9f",
-    "#93b7dd",
-    "#ce5036",
-  ][t.id];
-  s.fogColor = col(mist);
-  s.fogStart = 85;
-  s.fogEnd = [730, 410, 590, 420, 430, 420, 455, 365][t.id];
-  sun.diffuse = col(
-    [
-      "#ffb985",
-      "#8497ee",
-      "#ffca93",
-      "#e6f2ff",
-      "#e09fff",
-      "#ffd2a5",
-      "#b3deff",
-      "#ff8053",
-    ][t.id],
-  );
-  sun.intensity = night ? 0.66 : 1.28;
-  hemi.intensity = night ? 0.52 : 0.84;
-  const neon = mat(
-    night || ice ? "#53eaff" : fire ? "#ff641a" : "#ffd986",
-    1.8,
-  );
-  const flow = climate(s, t, sun, water, env, xyz);
-  const packs = [
-    ["ship-ocean-liner", "tree_palmDetailedTall", "building-d", "building-k"],
-    ["cargo-pile-a", "building-d", "ship-ocean-liner"],
-    ["outcrop", "cactus_tall"],
-    [ice ? "snowFir" : "ridgeFir", "outcrop"],
-    ["building-a", "building-k", "building-d"],
-    [
-      "district",
-      "building-d",
-      "building-k",
-      "building-a",
-      "tree_palmDetailedTall",
-    ],
-    ["outcrop", ice ? "snowFir" : "ridgeFir"],
-    ["outcrop"],
-  ];
-  const shapes = new Map<string, Matrix[]>();
-  let seed = t.id + 27;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  function place(
-    key: string,
-    d: number,
-    x: number,
-    y: number,
-    w: number,
-    h = w,
-    l = w,
-    r = 0,
-  ) {
-    let list = shapes.get(key);
-    if (!list) {
-      list = [];
-      shapes.set(key, list);
+  let flow: (time: number) => void = () => {};
+  let animate: (d: number, time: number) => void = () => {};
+  if (t.id === 8) {
+    const circuit = await ImportMeshAsync("/apricot.glb", s);
+    circuit.meshes[0].scaling.scaleInPlace(3849 / 3849.3826);
+    for (const m of circuit.meshes) {
+      m.computeWorldMatrix(true);
+      m.freezeWorldMatrix();
+      m.isPickable = false;
     }
-    list.push(
-      Matrix.Compose(
-        new V(w, h, l),
-        Quaternion.RotationYawPitchRoll(t.pose(d).h + r, 0, 0),
-        xyz(d, x, y),
-      ),
+    s.fogColor = col("#cddbea");
+    s.fogStart = 210;
+    s.fogEnd = 850;
+  } else {
+    strip(-10, 10, 0, 0, road);
+    for (let side of [-1, 1]) {
+      strip(9.15 * side, 9.15 * side, -0.25, 1.07, wall);
+      strip(9.12 * side, 9.12 * side, 0.21, 0.58, steel);
+      strip(9.1 * side, 9.1 * side, 0.76, 1.05, orange, 5, 5);
+      strip(9.12 * side, 9.6 * side, 1.07, 1.07, steel);
+      strip(side * 8.48, side * 9.07, 0.037, 0.037, steel);
+      strip(side * 8.48, side * 9.07, 0.049, 0.049, orange, 2.5, 2.5);
+      strip(side * 8.2, side * 8.4, 0.035, 0.035, white);
+      strip(side * 3.05, side * 3.18, 0.03, 0.03, white, 4, 7);
+    }
+    const water = M.CreateGround("sea", { width: 5000, height: 5000 }, s);
+    water.material = mat(
+      ice ? "#95c4ff" : fire ? "#d4310d" : "#3c697a",
+      fire ? 1 : 0,
     );
-  }
-  const block = (
-    key: string,
-    d: number,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    l: number,
-    r = 0,
-  ) => place(key, d, x, y, w, h, l, r);
-  function sign(
-    label: string,
-    d: number,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    bg = "#151824",
-    fg = "#f6ff42",
-  ) {
-    const tex = new DynamicTexture(
-      label,
-      { width: 1024, height: 128 },
-      s,
-      true,
+
+    const mist = [
+      "#ffccac",
+      "#475580",
+      "#ffb982",
+      "#bbccdf",
+      "#a895ac",
+      "#ffcf9f",
+      "#93b7dd",
+      "#ce5036",
+    ][t.id];
+    s.fogColor = col(mist);
+    s.fogStart = 85;
+    s.fogEnd = [730, 410, 590, 420, 430, 420, 455, 365][t.id];
+    sun.diffuse = col(
+      [
+        "#ffb985",
+        "#8497ee",
+        "#ffca93",
+        "#e6f2ff",
+        "#e09fff",
+        "#ffd2a5",
+        "#b3deff",
+        "#ff8053",
+      ][t.id],
     );
-    tex.drawText(label, null, 96, "italic 900 88px sans-serif", fg, bg, true);
-    let m = mat("#000000");
-    m.emissiveTexture = tex;
-    m.disableLighting = true;
-    const panel = M.CreatePlane(
-      label,
-      { width, height, sideOrientation: Mesh.DOUBLESIDE },
-      s,
+    sun.intensity = night ? 0.66 : 1.28;
+    hemi.intensity = night ? 0.52 : 0.84;
+    const neon = mat(
+      night || ice ? "#53eaff" : fire ? "#ff641a" : "#ffd986",
+      1.8,
     );
-    panel.position = xyz(d, x, y);
-    panel.rotation.y = t.pose(d).h;
-    panel.material = m;
-  }
-  const labels = [
-    "FERRY  /  TERMINAL",
-    "FREIGHT   08",
-    "MESA   /   701",
-    "PINECREST   DAM",
-    "CENTRAL   STATION",
-    "MUMBAI  /  400001",
-    "GLACIER   CROWN",
-    "INFERNO   RIFT",
-  ];
-  sign("A P E X    / /    R I O T", 0, 0, 6.3, 20, 2.3);
-  sign(labels[t.id], 112, -14, 5, 11, 1.45);
-  for (const side of [-1, 1]) {
-    block("steel", 0, 9.8 * side, 3, 0.6, 7.2, 0.65);
-    block("light", -0.35, 9.8 * side, 3, 0.22, 6, 0.1);
-    for (let d = 12; d < t.len; d += night ? 34 : 58) {
-      let x = side * 9.8;
-      if (t.id !== 2 || d % 116 === 12) {
-        block("steel", d, x, 4, 0.14, 8, 0.14);
-        block("steel", d, x - side * 1.25, 8, 2.65, 0.16, 0.17);
-        block("light", d, x - side * 2, 7.87, 1.6, 0.09, 0.23);
-        if (night) {
-          block("light", d, x - side * 0.09, 4, 0.06, 4, 0.08);
-          block("light", d, x - side * 2, 0.038, 0.16, 0.02, 2.4);
+    flow = climate(s, t, sun, water, env, xyz);
+    const packs = [
+      ["ship-ocean-liner", "tree_palmDetailedTall", "building-d", "building-k"],
+      ["cargo-pile-a", "building-d", "ship-ocean-liner"],
+      ["outcrop", "cactus_tall"],
+      [ice ? "snowFir" : "ridgeFir", "outcrop"],
+      ["building-a", "building-k", "building-d"],
+      [
+        "district",
+        "building-d",
+        "building-k",
+        "building-a",
+        "tree_palmDetailedTall",
+      ],
+      ["outcrop", ice ? "snowFir" : "ridgeFir"],
+      ["outcrop"],
+    ];
+    const shapes = new Map<string, Matrix[]>();
+    let seed = t.id + 27;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    function place(
+      key: string,
+      d: number,
+      x: number,
+      y: number,
+      w: number,
+      h = w,
+      l = w,
+      r = 0,
+    ) {
+      let list = shapes.get(key);
+      if (!list) {
+        list = [];
+        shapes.set(key, list);
+      }
+      list.push(
+        Matrix.Compose(
+          new V(w, h, l),
+          Quaternion.RotationYawPitchRoll(t.pose(d).h + r, 0, 0),
+          xyz(d, x, y),
+        ),
+      );
+    }
+    const block = (
+      key: string,
+      d: number,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      l: number,
+      r = 0,
+    ) => place(key, d, x, y, w, h, l, r);
+    function sign(
+      label: string,
+      d: number,
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      bg = "#151824",
+      fg = "#f6ff42",
+    ) {
+      const tex = new DynamicTexture(
+        label,
+        { width: 1024, height: 128 },
+        s,
+        true,
+      );
+      tex.drawText(label, null, 96, "italic 900 88px sans-serif", fg, bg, true);
+      let m = mat("#000000");
+      m.emissiveTexture = tex;
+      m.disableLighting = true;
+      const panel = M.CreatePlane(
+        label,
+        { width, height, sideOrientation: Mesh.DOUBLESIDE },
+        s,
+      );
+      panel.position = xyz(d, x, y);
+      panel.rotation.y = t.pose(d).h;
+      panel.material = m;
+    }
+    const labels = [
+      "FERRY  /  TERMINAL",
+      "FREIGHT   08",
+      "MESA   /   701",
+      "PINECREST   DAM",
+      "CENTRAL   STATION",
+      "MUMBAI  /  400001",
+      "GLACIER   CROWN",
+      "INFERNO   RIFT",
+    ];
+    sign("A P E X    / /    R I O T", 0, 0, 6.3, 20, 2.3);
+    sign(labels[t.id], 112, -14, 5, 11, 1.45);
+    for (const side of [-1, 1]) {
+      block("steel", 0, 9.8 * side, 3, 0.6, 7.2, 0.65);
+      block("light", -0.35, 9.8 * side, 3, 0.22, 6, 0.1);
+      for (let d = 12; d < t.len; d += night ? 34 : 58) {
+        let x = side * 9.8;
+        if (t.id !== 2 || d % 116 === 12) {
+          block("steel", d, x, 4, 0.14, 8, 0.14);
+          block("steel", d, x - side * 1.25, 8, 2.65, 0.16, 0.17);
+          block("light", d, x - side * 2, 7.87, 1.6, 0.09, 0.23);
+          if (night) {
+            block("light", d, x - side * 0.09, 4, 0.06, 4, 0.08);
+            block("light", d, x - side * 2, 0.038, 0.16, 0.02, 2.4);
+          }
         }
       }
-    }
-    for (let d = 20; d < t.len; d += 10) {
-      let k = t.bend(d + 20);
-      if (k * side < -0.0043) {
-        block("steel", d, side * 9.35, 1.86, 0.24, 1.55, 2.1);
-        for (let j = 0; j < 2; j++)
-          block("orange", d + j * 0.82, side * 9.17, 1.89, 0.12, 1.22, 0.32);
+      for (let d = 20; d < t.len; d += 10) {
+        let k = t.bend(d + 20);
+        if (k * side < -0.0043) {
+          block("steel", d, side * 9.35, 1.86, 0.24, 1.55, 2.1);
+          for (let j = 0; j < 2; j++)
+            block("orange", d + j * 0.82, side * 9.17, 1.89, 0.12, 1.22, 0.32);
+        }
+        block("light", d, side * 9.06, 0.66, 0.06, 0.099, 0.34);
       }
-      block("light", d, side * 9.06, 0.66, 0.06, 0.099, 0.34);
     }
-  }
-  for (let d = 0; d < t.len; d += 12) {
-    let u = d / t.len;
-    if (t.id === 0) {
-      if (d === 60 || d === 312 || d === 5040)
-        place("ship-ocean-liner", d, 58, -4, 35);
-      if (d % 48 === 0 && u < 0.11) place("building-d", d, -37, -3, 19);
-      if (u < 0.105 || u > 0.37) {
-        if (d % 24 === 0)
-          place("tree_palmDetailedTall", d, -13, -1, 8 + rnd() * 7);
-        if (d % 60 === 0)
-          place("building-k", d, -68 - rnd() * 33, -10, 32 + rnd() * 57);
-        if (u > 0.58 && u < 0.88 && d % 24 === 0)
-          place("tree_palmDetailedTall", d, 14, -1, 11);
-      } else if (d % 120 === 0) {
+    for (let d = 0; d < t.len; d += 12) {
+      let u = d / t.len;
+      if (t.id === 0) {
+        if (d === 60 || d === 312 || d === 5040)
+          place("ship-ocean-liner", d, 58, -4, 35);
+        if (d % 48 === 0 && u < 0.11) place("building-d", d, -37, -3, 19);
+        if (u < 0.105 || u > 0.37) {
+          if (d % 24 === 0)
+            place("tree_palmDetailedTall", d, -13, -1, 8 + rnd() * 7);
+          if (d % 60 === 0)
+            place("building-k", d, -68 - rnd() * 33, -10, 32 + rnd() * 57);
+          if (u > 0.58 && u < 0.88 && d % 24 === 0)
+            place("tree_palmDetailedTall", d, 14, -1, 11);
+        } else if (d % 120 === 0) {
+          for (let h of [-1, 1]) {
+            block("wall", d, h * 11, 4, 1.7, 58, 2);
+            block("light", d, h * 11, 33.1, 1.7, 0.25, 2.1);
+            for (let j = 1; j < 6; j++)
+              for (let f of [-1, 1]) {
+                const bottom = xyz(d + f * j * 10, h * 9.48, 1);
+                const top = xyz(d, h * 11, 31 - j * 0.75);
+                const axis = top.subtract(bottom);
+                const rope = M.CreateCylinder(
+                  "stay",
+                  {
+                    height: axis.length(),
+                    diameter: 0.13,
+                    tessellation: 5,
+                  },
+                  s,
+                );
+                rope.material = white;
+                rope.position = V.Center(bottom, top);
+                rope.rotationQuaternion = Quaternion.FromUnitVectorsToRef(
+                  V.Up(),
+                  axis.normalize(),
+                  Quaternion.Identity(),
+                );
+                rope.freezeWorldMatrix();
+              }
+          }
+        }
+      } else if (t.id === 1) {
         for (let h of [-1, 1]) {
-          block("wall", d, h * 11, 4, 1.7, 58, 2);
-          block("light", d, h * 11, 33.1, 1.7, 0.25, 2.1);
-          for (let j = 1; j < 6; j++)
-            for (let f of [-1, 1]) {
-              const bottom = xyz(d + f * j * 10, h * 9.48, 1);
-              const top = xyz(d, h * 11, 31 - j * 0.75);
-              const axis = top.subtract(bottom);
-              const rope = M.CreateCylinder(
-                "stay",
-                {
-                  height: axis.length(),
-                  diameter: 0.13,
-                  tessellation: 5,
-                },
-                s,
-              );
-              rope.material = white;
-              rope.position = V.Center(bottom, top);
-              rope.rotationQuaternion = Quaternion.FromUnitVectorsToRef(
-                V.Up(),
-                axis.normalize(),
-                Quaternion.Identity(),
-              );
-              rope.freezeWorldMatrix();
-            }
+          if ((Math.floor(d / 360) + h) % 3 === 0) {
+            if (d % 48 === 0) place("building-d", d, h * 38, -1, 19);
+          } else if (d % 24 === 0)
+            place("cargo-pile-a", d, h * 22, 0, 6 + rnd() * 4);
         }
-      }
-    } else if (t.id === 1) {
-      for (let h of [-1, 1]) {
-        if ((Math.floor(d / 360) + h) % 3 === 0) {
-          if (d % 48 === 0) place("building-d", d, h * 38, -1, 19);
-        } else if (d % 24 === 0)
-          place("cargo-pile-a", d, h * 22, 0, 6 + rnd() * 4);
-      }
-      if (d % 240 === 0) {
-        block("orange", d, 30, 13, 2, 27, 2);
-        block("orange", d, 22, 27, 49, 1.3, 1.3);
-        block("light", d, 22, 26.27, 49, 0.15, 0.15);
-        block("steel", d, 4, 22, 0.16, 9, 0.16);
-        place("ship-ocean-liner", d, 86, -4, 26);
-      }
-    } else if (t.id === 2) {
-      for (let h of [-1, 1]) {
-        let size = 9 + rnd() * 14;
-        if (h === -1 || u < 0.21 || u > 0.43)
+        if (d % 240 === 0) {
+          block("orange", d, 30, 13, 2, 27, 2);
+          block("orange", d, 22, 27, 49, 1.3, 1.3);
+          block("light", d, 22, 26.27, 49, 0.15, 0.15);
+          block("steel", d, 4, 22, 0.16, 9, 0.16);
+          place("ship-ocean-liner", d, 86, -4, 26);
+        }
+      } else if (t.id === 2) {
+        for (let h of [-1, 1]) {
+          let size = 9 + rnd() * 14;
+          if (h === -1 || u < 0.21 || u > 0.43)
+            place(
+              "outcrop",
+              d,
+              h * (23 + size),
+              -6,
+              size * 0.44,
+              size * (0.8 + rnd() * 2),
+              size * 0.44,
+              rnd() * 3,
+            );
+          if (rnd() < 0.45)
+            place("cactus_tall", d, h * 13, -0.35, 2 + rnd() * 3);
+        }
+        if (d >= 1740 && d < 2052) block("rock", d, 0, 11, 32, 10, 14);
+      } else if (t.id === 3) {
+        if (u < 0.4 || u > 0.49) {
+          for (let h of [-1, 1]) {
+            for (let j = 0; j < 3; j++)
+              place(
+                ice ? "snowFir" : "ridgeFir",
+                d + rnd() * 11,
+                h * (14 + j * 13 + rnd() * 7),
+                -2,
+                10 + rnd() * 17,
+              );
+            if (d % 24 === 0) place("outcrop", d, h * 29, -4, 6);
+          }
+        } else {
+          block("wall", d, 0, -52, 19, 104, 14);
+          if (d % 72 === 0) block("wall", d, 13, 1, 6, 12, 10);
+        }
+      } else if (t.id === 5) {
+        if (d % 24 === 0 && (u < 0.23 || (u > 0.52 && u < 0.74)))
+          for (const side of [-1, 1])
+            place(
+              "district",
+              d,
+              side * 19.2,
+              -0.75,
+              15.6,
+              10 + rnd() * 5,
+              10,
+              Math.PI / 2,
+            );
+
+        for (const h of [-1, 1]) {
+          if (d % 36 === 0)
+            place(
+              ["building-d", "building-k", "building-a"][Math.floor(rnd() * 3)],
+              d,
+              h * (35 + rnd() * 7),
+              -2,
+              22,
+              18 + rnd() * 62,
+              24,
+            );
+          if (d % 72 === 0)
+            place("building-k", d + 15, h * 84, -6, 28, 60 + rnd() * 83, 31);
+          if (d % 36 === 24 && d > 60)
+            place("tree_palmDetailedTall", d, h * 17, -1, 9 + rnd() * 6);
+        }
+      } else if (ice || fire) {
+        for (const h of [-1, 1]) {
+          const scale = 4 + rnd() * 9;
           place(
             "outcrop",
             d,
-            h * (23 + size),
-            -6,
-            size * 0.44,
-            size * (0.8 + rnd() * 2),
-            size * 0.44,
+            h * (26 + scale),
+            -3,
+            scale,
+            scale * 2.2,
+            scale,
             rnd() * 3,
           );
-        if (rnd() < 0.45) place("cactus_tall", d, h * 13, -0.35, 2 + rnd() * 3);
-      }
-      if (d >= 1740 && d < 2052) block("rock", d, 0, 11, 32, 10, 14);
-    } else if (t.id === 3) {
-      if (u < 0.4 || u > 0.49) {
-        for (let h of [-1, 1]) {
-          for (let j = 0; j < 3; j++)
-            place(
-              ice ? "snowFir" : "ridgeFir",
-              d + rnd() * 11,
-              h * (14 + j * 13 + rnd() * 7),
-              -2,
-              10 + rnd() * 17,
-            );
-          if (d % 24 === 0) place("outcrop", d, h * 29, -4, 6);
+          if (ice && rnd() < 0.5)
+            place(ice ? "snowFir" : "ridgeFir", d, h * 20, -1, 8 + 12 * rnd());
+          if (d % 48 === 0)
+            for (let k = 0; k < 3; k++) {
+              const w = 1 + rnd() * 3;
+              place(
+                "spire",
+                d + k * 2,
+                h * (18 + rnd() * 6),
+                1 + w * 1.3,
+                w,
+                w * (2.6 + rnd() * 3),
+                w,
+              );
+            }
         }
       } else {
-        block("wall", d, 0, -52, 19, 104, 14);
-        if (d % 72 === 0) block("wall", d, 13, 1, 6, 12, 10);
-      }
-    } else if (t.id === 5) {
-      if (d % 24 === 0 && (u < 0.23 || (u > 0.52 && u < 0.74)))
-        for (const side of [-1, 1])
-          place(
-            "district",
-            d,
-            side * 19.2,
-            -0.75,
-            15.6,
-            10 + rnd() * 5,
-            10,
-            Math.PI / 2,
-          );
-
-      for (const h of [-1, 1]) {
-        if (d % 36 === 0)
-          place(
-            ["building-d", "building-k", "building-a"][Math.floor(rnd() * 3)],
-            d,
-            h * (35 + rnd() * 7),
-            -2,
-            22,
-            18 + rnd() * 62,
-            24,
-          );
-        if (d % 72 === 0)
-          place("building-k", d + 15, h * 84, -6, 28, 60 + rnd() * 83, 31);
-        if (d % 36 === 24 && d > 60)
-          place("tree_palmDetailedTall", d, h * 17, -1, 9 + rnd() * 6);
-      }
-    } else if (ice || fire) {
-      for (const h of [-1, 1]) {
-        const scale = 4 + rnd() * 9;
-        place(
-          "outcrop",
-          d,
-          h * (26 + scale),
-          -3,
-          scale,
-          scale * 2.2,
-          scale,
-          rnd() * 3,
-        );
-        if (ice && rnd() < 0.5)
-          place(ice ? "snowFir" : "ridgeFir", d, h * 20, -1, 8 + 12 * rnd());
-        if (d % 48 === 0)
-          for (let k = 0; k < 3; k++) {
-            const w = 1 + rnd() * 3;
+        if (u > 0.302 && u < 0.379) block("steel", d, 0, 8, 34, 2, 14);
+        for (let h of [-1, 1])
+          if (d % 36 === 0)
             place(
-              "spire",
-              d + k * 2,
-              h * (18 + rnd() * 6),
-              1 + w * 1.3,
-              w,
-              w * (2.6 + rnd() * 3),
-              w,
+              rnd() < 0.5 ? "building-a" : "building-k",
+              d,
+              h * (44 + rnd() * 17),
+              -3,
+              32,
+              40 + rnd() * 96,
+              32,
             );
-          }
-      }
-    } else {
-      if (u > 0.302 && u < 0.379) block("steel", d, 0, 8, 34, 2, 14);
-      for (let h of [-1, 1])
-        if (d % 36 === 0)
-          place(
-            rnd() < 0.5 ? "building-a" : "building-k",
-            d,
-            h * (44 + rnd() * 17),
-            -3,
-            32,
-            40 + rnd() * 96,
-            32,
-          );
-      if (u > 0.6 && u < 0.72) {
-        block("steel", d, -5, 10, 14, 1, 14);
-        block("light", d, 0, 9.43, 0.28, 0.05, 14);
-      }
-    }
-  }
-  const ground = mat(
-    [
-      "#61626c",
-      "#3e4156",
-      "#bb7048",
-      "#46593d",
-      "#333346",
-      "#826d66",
-      "#c4e0ff",
-      "#351827",
-    ][t.id],
-  );
-  if (t.id === 0) {
-    strip(-130, -9, -1, -0.3, ground, 4, 0, 0, 600);
-    strip(-130, -9, -1, -0.3, ground, 4, 0, 2050, t.len);
-  } else if (t.id === 3) {
-    strip(-37, 37, -1, -1, ground, 4, 0, 0, 2400);
-    strip(-37, 37, -1, -1, ground, 4, 0, 2940, t.len);
-  } else strip(-42, 42, -1, -1, ground);
-  if (t.id === 2) {
-    sign("BRAKE   /   150 M", 2520, 0, 6, 17, 2, "#b42714", "#ffffff");
-    for (let h of [-1, 1])
-      strip(h * 10, h * 10, -1, 7, steel, 4, 0, 1734, 2052);
-  }
-  if (t.id === 4) {
-    sign("CENTRAL   /   EXPRESS   >>>", 4180, 0, 6.5, 18, 2);
-    strip(2, 2, 0, 1.2, orange, 3, 0, 4240, 4530);
-    strip(1.9, 2.1, 1.2, 1.2, white, 3, 0, 4240, 4530);
-    strip(3, 8, 0.031, 0.031, neon, 1, 6, 4240, 4260);
-  }
-  for (let i = 1; i < 20; i++)
-    for (let h of [-1, 1])
-      block("light", (t.len * i) / 20, h * 9.08, 2, 0.17, 3, 0.18);
-  const sectors: { m: Mesh; list: Matrix[]; buffer: Float32Array }[] = [];
-  function instances(m: Mesh, list: Matrix[]) {
-    // The small mirror needs walls, rivals, pickups and the roadway.
-    // Keep the dense scenery and crowds out of its render pass.
-    m.layerMask = 1;
-    sectors.push({ m, list, buffer: new Float32Array(list.length * 16) });
-    m.alwaysSelectAsActiveMesh = true;
-  }
-  const { palette, panels } = roadside(s, t, place, mat, rnd);
-  const animate = wildlife(s, t, mat);
-  if (ice || fire) {
-    const crystal = M.CreateCylinder(
-      "spire",
-      { diameterTop: 0.025, diameterBottom: 1, height: 1, tessellation: 5 },
-      s,
-    );
-    crystal.material = mat(ice ? "#4bd2ff" : "#ec350d", ice ? 0.5 : 0.81);
-    instances(crystal, shapes.get("spire")!);
-    if (fire)
-      for (const h of [-1, 1]) {
-        strip(9.56 * h, 16 * h, -0.82, -0.82, orange);
-        strip(10 * h, 10.48 * h, -0.8, -0.8, neon, 3, 2);
-      }
-  }
-  for (const [key, m] of Object.entries(panels)) {
-    const list = shapes.get(key);
-    if (list) {
-      const plane = M.CreatePlane(key, { size: 1 }, s);
-      plane.material = m;
-      instances(plane, list);
-    }
-  }
-  for (let [name, m] of Object.entries({
-    ...palette,
-    steel,
-    orange,
-    wall,
-    light: neon,
-    rock: mat("#a95331"),
-  })) {
-    const list = shapes.get(name);
-    if (!list) continue;
-    let box = name.startsWith("round-")
-      ? M.CreateSphere(name, { diameter: 1, segments: 6 }, s)
-      : M.CreateBox(name, {}, s);
-    box.material = m;
-    instances(box, list);
-  }
-  await Promise.all(
-    packs[t.id].map(async (key) => {
-      let list = shapes.get(key);
-      if (!list) return;
-      const model = await ImportMeshAsync("/" + key + ".glb", s);
-      const root = model.meshes[0],
-        { min, max } = root.getHierarchyBoundingVectors(true);
-      let scale = 1 / Math.max(0.01, max.y - min.y);
-      for (let child of model.meshes) {
-        if (!(child instanceof Mesh) || !child.getTotalVertices()) continue;
-        const m = child.material as PBRMaterial;
-        if (m) {
-          m.metallic = 0;
-          m.roughness = 0.95;
-          m.backFaceCulling = false;
-          m.environmentIntensity = 0.35;
-          if (t.id === 2 && key === "outcrop") m.albedoColor = col("#b6552c");
-          if (key === "outcrop" && (ice || fire))
-            m.albedoColor = col(ice ? "#6faccf" : "#321323");
-          if (night) m.emissiveColor = new C(0.021, 0.028, 0.06);
+        if (u > 0.6 && u < 0.72) {
+          block("steel", d, -5, 10, 14, 1, 14);
+          block("light", d, 0, 9.43, 0.28, 0.05, 14);
         }
-        let offset = child
-          .computeWorldMatrix(true)
-          .clone()
-          .multiply(Matrix.Translation(0, -min.y, 0))
-          .multiply(Matrix.Scaling(scale, scale, scale));
-        if (m && key.startsWith("tree") && m.albedoColor.g > m.albedoColor.r)
-          m.albedoColor = col("#123e2b");
-        child.parent = null;
-        child.position.setAll(0);
-        child.rotationQuaternion = Quaternion.Identity();
-        child.scaling.setAll(1);
-        instances(
-          child,
-          list.map((a) => offset.multiply(a)),
-        );
       }
-    }),
-  );
+    }
+    const ground = mat(
+      [
+        "#61626c",
+        "#3e4156",
+        "#bb7048",
+        "#46593d",
+        "#333346",
+        "#826d66",
+        "#c4e0ff",
+        "#351827",
+      ][t.id],
+    );
+    if (t.id === 0) {
+      strip(-130, -9, -1, -0.3, ground, 4, 0, 0, 600);
+      strip(-130, -9, -1, -0.3, ground, 4, 0, 2050, t.len);
+    } else if (t.id === 3) {
+      strip(-37, 37, -1, -1, ground, 4, 0, 0, 2400);
+      strip(-37, 37, -1, -1, ground, 4, 0, 2940, t.len);
+    } else strip(-42, 42, -1, -1, ground);
+    if (t.id === 2) {
+      sign("BRAKE   /   150 M", 2520, 0, 6, 17, 2, "#b42714", "#ffffff");
+      for (let h of [-1, 1])
+        strip(h * 10, h * 10, -1, 7, steel, 4, 0, 1734, 2052);
+    }
+    if (t.id === 4) {
+      sign("CENTRAL   /   EXPRESS   >>>", 4180, 0, 6.5, 18, 2);
+      strip(2, 2, 0, 1.2, orange, 3, 0, 4240, 4530);
+      strip(1.9, 2.1, 1.2, 1.2, white, 3, 0, 4240, 4530);
+      strip(3, 8, 0.031, 0.031, neon, 1, 6, 4240, 4260);
+    }
+    for (let i = 1; i < 20; i++)
+      for (let h of [-1, 1])
+        block("light", (t.len * i) / 20, h * 9.08, 2, 0.17, 3, 0.18);
+    function instances(m: Mesh, list: Matrix[]) {
+      // The small mirror needs walls, rivals, pickups and the roadway.
+      // Keep the dense scenery and crowds out of its render pass.
+      m.layerMask = 1;
+      sectors.push({ m, list, buffer: new Float32Array(list.length * 16) });
+      m.alwaysSelectAsActiveMesh = true;
+    }
+    const { palette, panels } = roadside(s, t, place, mat, rnd);
+    animate = wildlife(s, t, mat);
+    if (ice || fire) {
+      const crystal = M.CreateCylinder(
+        "spire",
+        { diameterTop: 0.025, diameterBottom: 1, height: 1, tessellation: 5 },
+        s,
+      );
+      crystal.material = mat(ice ? "#4bd2ff" : "#ec350d", ice ? 0.5 : 0.81);
+      instances(crystal, shapes.get("spire")!);
+      if (fire)
+        for (const h of [-1, 1]) {
+          strip(9.56 * h, 16 * h, -0.82, -0.82, orange);
+          strip(10 * h, 10.48 * h, -0.8, -0.8, neon, 3, 2);
+        }
+    }
+    for (const [key, m] of Object.entries(panels)) {
+      const list = shapes.get(key);
+      if (list) {
+        const plane = M.CreatePlane(key, { size: 1 }, s);
+        plane.material = m;
+        instances(plane, list);
+      }
+    }
+    for (let [name, m] of Object.entries({
+      ...palette,
+      steel,
+      orange,
+      wall,
+      light: neon,
+      rock: mat("#a95331"),
+    })) {
+      const list = shapes.get(name);
+      if (!list) continue;
+      let box = name.startsWith("round-")
+        ? M.CreateSphere(name, { diameter: 1, segments: 6 }, s)
+        : M.CreateBox(name, {}, s);
+      box.material = m;
+      instances(box, list);
+    }
+    await Promise.all(
+      packs[t.id].map(async (key) => {
+        let list = shapes.get(key);
+        if (!list) return;
+        const model = await ImportMeshAsync("/" + key + ".glb", s);
+        const root = model.meshes[0],
+          { min, max } = root.getHierarchyBoundingVectors(true);
+        let scale = 1 / Math.max(0.01, max.y - min.y);
+        for (let child of model.meshes) {
+          if (!(child instanceof Mesh) || !child.getTotalVertices()) continue;
+          const m = child.material as PBRMaterial;
+          if (m) {
+            m.metallic = 0;
+            m.roughness = 0.95;
+            m.backFaceCulling = false;
+            m.environmentIntensity = 0.35;
+            if (t.id === 2 && key === "outcrop") m.albedoColor = col("#b6552c");
+            if (key === "outcrop" && (ice || fire))
+              m.albedoColor = col(ice ? "#6faccf" : "#321323");
+            if (night) m.emissiveColor = new C(0.021, 0.028, 0.06);
+          }
+          let offset = child
+            .computeWorldMatrix(true)
+            .clone()
+            .multiply(Matrix.Translation(0, -min.y, 0))
+            .multiply(Matrix.Scaling(scale, scale, scale));
+          if (m && key.startsWith("tree") && m.albedoColor.g > m.albedoColor.r)
+            m.albedoColor = col("#123e2b");
+          child.parent = null;
+          child.position.setAll(0);
+          child.rotationQuaternion = Quaternion.Identity();
+          child.scaling.setAll(1);
+          instances(
+            child,
+            list.map((a) => offset.multiply(a)),
+          );
+        }
+      }),
+    );
+  }
   for (let i = 0; i < 32; i++)
     strip(
       i * 0.56 - 9,

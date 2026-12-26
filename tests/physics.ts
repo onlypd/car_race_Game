@@ -7,6 +7,7 @@ import {
   kick,
   move,
   racer,
+  routes,
 } from "../src/shared";
 import { Combat, targetFor, incomingPulse } from "../src/combat";
 import { Simulation } from "../src/simulation";
@@ -308,24 +309,27 @@ console.log(
   console.log("Barrier drag and steering recovery passed");
 }
 
-for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) {
+for (const i of routes.keys()) {
   const track = circuit(i);
   for (const turn of [-1, 1]) {
     let d = 0;
     for (let j = 1; j < track.len; j++)
       if (turn * track.bend(j) > turn * track.bend(d)) d = j;
     for (let car = 0; car < cars.length; car++) {
-      const p = driver("rail", car, -8 * turn, d, 68);
+      const p = driver("rail", car, -track.edge * turn, d, 68);
       p.yaw = -turn * 0.25;
       p.steer = -turn;
       p.slide = 0.5;
       for (let j = 0; j < 30; j++) move(p, { ...drive, turn }, track, dt);
-      assert(p.x * turn > -7.5, JSON.stringify({ i, car, turn, x: p.x }));
+      assert(
+        p.x * turn > -track.edge + 0.5,
+        JSON.stringify({ i, car, turn, x: p.x }),
+      );
     }
   }
 }
 console.log(
-  cars.length * 16,
+  cars.length * routes.length * 2,
   "outside barrier recoveries with held throttle passed",
 );
 {

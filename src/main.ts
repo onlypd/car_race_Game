@@ -106,6 +106,7 @@ const descriptions = [
   "India  /  Tight hairpins",
   "Aurora  /  Ice • reduced grip",
   "Volcano  /  Lava fields",
+  "Daylight  /  Technical circuit",
 ];
 
 const send = (n: string, data?: any) => {
@@ -1457,7 +1458,7 @@ async function preview(
   world?.dispose();
   let t = circuit(i % routes.length),
     p = racer("a", "Me", carId % cars.length, 0);
-  p.d = distance ?? [35, 30, 1380, 300, 4090, 10, 20, 20][i % routes.length];
+  p.d = distance ?? [35, 30, 1380, 300, 4090, 10, 20, 20, 0][i % routes.length];
   p.x = 0;
   let w = await view(t, [p], "a");
   main.style.display = "none";

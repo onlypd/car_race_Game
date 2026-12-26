@@ -424,3 +424,7 @@ fortuner.glb • CC BY 4.0, scaled, reduced polygons, revised materials and whee
 2021 Suzuki Ciaz • BHP3D (https://sketchfab.com/BHP3D)
 https://sketchfab.com/3d-models/2021-suzuki-ciaz-aa0d768ba98b4438b20b60267673df36
 ciaz.glb • CC BY 4.0, scaled, reduced polygons, revised materials and wheel pivots.
+
+Apricot Hill Raceway • Gran Turismo 3 A-Spec, Polyphony Digital / Sony Computer Entertainment
+apricot.glb • User-supplied source/apricot.glb (GT3 Revisited), unchanged.
+view8.webp • In-game capture. Circuit geometry and textures belong to their respective owners.
