@@ -23,7 +23,7 @@ import {
 } from "./shared";
 import { icon, badge } from "./icons";
 import { settings as opt, quality, presets, save } from "./config";
-import { type Burst, targetFor } from "./combat";
+import { type Burst, targetFor, incomingPulse } from "./combat";
 import { effectsAudio, play, racing, unlock, sound, mix } from "./audio";
 import "./style.css";
 const $ = (s: string) => document.querySelector(s) as HTMLElement,
@@ -628,7 +628,7 @@ function display(now: number) {
     )
     .join("");
   if (!hud.firstElementChild) {
-    hud.innerHTML = `<div class="hud"><div class="weather"></div><div class="faint"></div>
+    hud.innerHTML = `<div class="hud"><div class="weather"></div><div class="faint"></div><div class="pulse-flash"></div><div class="danger" role="alert">⚠ PULSE INCOMING</div>
  <div class="finishbar"><b></b><button data-a="skipfilm"></button></div>
       <div class="mirror"><b></b><span></span></div><div class="tow"><span></span><div></div></div>
       <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
@@ -688,8 +688,15 @@ function display(now: number) {
   $(".health").style.setProperty("--hp", hp + "%");
   $(".health").style.color =
     hp < 35 ? "#ff624b" : hp < 60 ? "#ffc555" : "#5dfbaf";
+  $(".hud").classList.toggle(
+    "threat",
+    !cinema && incomingPulse(p, state.bolts || [], track.len),
+  );
+  $(".pulse-flash").style.opacity = String(
+    cinema ? 0 : 0.93 * (p.pulseLock || 0) ** 3,
+  );
   $(".faint").style.opacity = String(
-    cinema ? 0 : 0.84 * Math.sin((Math.PI * (p.faint || 0)) / 2),
+    cinema ? 0 : 0.84 * Math.sin(Math.PI * (p.slow || 0)),
   );
   $(".hud").classList.toggle("fast", !!p.boost);
   $(".hud").classList.toggle("launched", !!p.tow);
@@ -738,26 +745,28 @@ function display(now: number) {
   text(".speed span", p.v < 0 ? "R" : p.v < 0.5 ? "N" : String(gear(p)));
   $(".speed div").style.width =
     clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) + "%";
-  const status = p.slow
-    ? "Shocked · " + p.slow.toFixed(1) + " s"
-    : p.air
-      ? "Airborne · " + p.lift.toFixed(1) + " m"
-      : p.hit
-        ? `Impact · ${(p.impact * 3.6).toFixed(0)} km/h Δv`
-        : p.slip
-          ? `Slip · ${p.slip.toFixed(1)} s`
-          : p.shield
-            ? `Aegis · ${p.shield.toFixed(1)} s`
-            : p.boost
-              ? `${p.tow ? "Slingshot" : "Surge"} · ${p.boost.toFixed(1)} s`
-              : p.charge
-                ? `Arm time · ${p.charge.toFixed(1)} s`
-                : hasPulse
-                  ? (ahead ? "Lock · " + ahead.name + "   /   " : "") +
-                    "Shift + item to fire back"
-                  : p.drifting
-                    ? `Drift · ${Math.round(p.driftMetres)} m`
-                    : "";
+  const status = p.pulseLock
+    ? "Pulse locked · " + p.pulseLock.toFixed(1) + " s"
+    : p.slow
+      ? "Shocked · " + p.slow.toFixed(1) + " s"
+      : p.air
+        ? "Airborne · " + p.lift.toFixed(1) + " m"
+        : p.hit
+          ? `Impact · ${(p.impact * 3.6).toFixed(0)} km/h Δv`
+          : p.slip
+            ? `Slip · ${p.slip.toFixed(1)} s`
+            : p.shield
+              ? `Aegis · ${p.shield.toFixed(1)} s`
+              : p.boost
+                ? `${p.tow ? "Slingshot" : "Surge"} · ${p.boost.toFixed(1)} s`
+                : p.charge
+                  ? `Arm time · ${p.charge.toFixed(1)} s`
+                  : hasPulse
+                    ? (ahead ? "Lock · " + ahead.name + "   /   " : "") +
+                      "Shift + item to fire back"
+                    : p.drifting
+                      ? `Drift · ${Math.round(p.driftMetres)} m`
+                      : "";
   text(".statusbar", status);
   $(".statusbar").style.color = p.slow
     ? colors[6]
@@ -857,11 +866,11 @@ function popup(key: string) {
                 [
                   "Boost for 2.3 seconds",
                   "Block Pulse in either direction for 5 seconds",
-                  "Homing • 200 m · 2 s slow and fade",
+                  "Homing • 200 m · 1 s flash and stop",
                   "Throw behind or ↑ ahead · lasts 9 s",
                   "Restore 100 HP, grip and speed",
                   "Follow 4–42 m behind for 0.8 s to launch",
-                  "3 strikes at 65 m • 5.5 s field · 2 s slow",
+                  "3 strikes at 65 m • 5.5 s field · 1 s slow and fade",
                   "Vault over hazards and traffic",
                   "Scatter rivals within 22 m",
                 ][i] +
@@ -1179,6 +1188,7 @@ function reconcileLocal(s: any) {
   if (
     !pred ||
     p.finish ||
+    !!pred.pulseLock !== !!p.pulseLock ||
     !!pred.wreck !== !!p.wreck ||
     pred.contacts !== p.contacts ||
     pred.reset !== p.reset ||
@@ -1198,7 +1208,7 @@ function reconcileLocal(s: any) {
   pred.slow = p.slow;
   pred.hp = p.hp;
   pred.wreck = p.wreck;
-  pred.faint = p.faint;
+  pred.pulseLock = p.pulseLock;
   if (pred.air !== p.air) {
     pred.air = p.air;
     pred.vy = p.vy;

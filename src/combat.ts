@@ -75,6 +75,22 @@ export function targetFor(
   }
   return best;
 }
+// Warn locked targets and drivers about to intercept a shot in either direction.
+export function incomingPulse(p: Driver, bolts: Bolt[], length: number) {
+  if (p.finish || p.wreck || p.shield || p.lift > 1.5) return false;
+  return bolts.some((b) => {
+    if (b.owner === p.id || !b.eligible?.includes(p.id)) return false;
+    const gap = gapOnTrack(p.d - b.d, length) * b.direction;
+    const closing = (b.speed - p.v) * b.direction;
+    if (gap < 0 || closing <= 0) return false;
+    const eta = gap / closing;
+    if (eta > Math.min(0.85, b.ttl)) return false;
+    return (
+      (b.target === p.id && gap > 32) ||
+      Math.abs(p.x - b.x + (p.side - b.side) * eta) <= 1.65
+    );
+  });
+}
 export class Combat {
   storms: Storm[] = [];
   bolts: Bolt[] = [];
@@ -93,7 +109,7 @@ export class Combat {
   ) {
     const n = p.slots[i];
     if (
-      (p.wreck && n !== 4) ||
+      ((p.wreck || p.pulseLock) && n !== 4) ||
       n == null ||
       n < 0 ||
       p.cd ||
@@ -140,7 +156,7 @@ export class Combat {
       case 4:
         p.hp = 100;
         p.roll = p.pitch = 0;
-        p.wreck = p.faint = 0;
+        p.wreck = p.pulseLock = 0;
         p.slow =
           p.stun =
           p.slip =
@@ -169,6 +185,7 @@ export class Combat {
           const gap = gapOnTrack(q.d - p.d, length) * (backward ? -1 : 1);
           if (
             q === p ||
+            q.pulseLock ||
             !q.online ||
             q.finish ||
             q.wreck ||
@@ -203,7 +220,7 @@ export class Combat {
   }
   step(drivers: Driver[], length: number, dt: number) {
     for (const p of drivers)
-      for (const key of ["slow", "faint"] as const)
+      for (const key of ["slow", "pulseLock"] as const)
         p[key] = Math.max(0, p[key] - dt - 1e-12);
     this.storms = this.storms.filter((a) => {
       a.age += dt;
@@ -235,7 +252,7 @@ export class Combat {
             continue;
           a.affected.push(q.id);
           damage(q, 32);
-          q.slow = 2;
+          q.slow = 1;
           q.v *= 0.62;
           say(q, "Electrified");
           this.emit(q, "hit", 6);
@@ -312,12 +329,11 @@ export class Combat {
           this.emit(q, "block", 1);
         } else {
           owner.hits++;
-          q.stun = 0.2;
-          q.slow = q.faint = 2;
-          q.v *= 0.7;
           const sign = q.x > b.x ? 1 : q.x < b.x ? -1 : q.x > 0 ? -1 : 1;
           const scale = 1450 / cars[q.car].mass;
           kick(q, sign * 10 * scale, -Math.min(Math.max(0, q.v), 8 * scale));
+          q.pulseLock = 1;
+          q.v = q.side = q.travel = q.throttle = 0;
           say(q, "Pulse from " + owner.name);
           say(owner, "Hit " + q.name);
           this.emit(q, "hit", 2);
@@ -345,6 +361,7 @@ export class Combat {
           !p.online ||
           p.finish ||
           p.wreck ||
+          p.pulseLock ||
           p.id === a.owner ||
           p.lift > 1 ||
           Math.abs(p.x - a.x) >= 2.3 ||

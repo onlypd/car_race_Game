@@ -119,7 +119,14 @@ export class Simulation {
     });
     this.onMessage("reset", (c) => {
       let p = this.get(c);
-      if (p && !p.wreck && !p.reset && !p.finish && this.phase === "race") {
+      if (
+        p &&
+        !p.wreck &&
+        !p.pulseLock &&
+        !p.reset &&
+        !p.finish &&
+        this.phase === "race"
+      ) {
         p.d = Math.floor(p.d / 25) * 25;
         p.x =
           p.side =
@@ -131,9 +138,7 @@ export class Simulation {
           p.slide =
           p.hit =
             0;
-        p.faint =
-          p.slow =
-          p.yaw =
+        p.yaw =
           p.travel =
           p.throttle =
           p.steer =
@@ -240,6 +245,7 @@ export class Simulation {
         }
         continue;
       }
+      if (p.pulseLock) continue;
       const lane = ((Number(p.id.slice(3)) % 3) - 1) * 4;
       let ai = p.bot ? pilot(p, t, lane) : null;
       let wake = false;

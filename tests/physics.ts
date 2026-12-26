@@ -8,7 +8,7 @@ import {
   move,
   racer,
 } from "../src/shared";
-import { Combat, targetFor } from "../src/combat";
+import { Combat, targetFor, incomingPulse } from "../src/combat";
 import { Simulation } from "../src/simulation";
 
 const t = circuit(0),
@@ -119,7 +119,7 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
   if (mode === "block") assert.equal(b.blocks, 1);
   if (mode === "miss") assert.equal(a.event, "Pulse missed");
   assert.equal(a.hits, Number(mode === "hit" || mode === "wrap"));
-  assert.equal(b.stun > 0, !!a.hits);
+  assert.equal(b.hp < 100, !!a.hits);
 }
 {
   const c = new Combat(),
@@ -209,12 +209,19 @@ for (const dir of [-1, 1]) {
   c.use(a, 0, dir < 0);
   for (let i = 0; i < 23; i++) {
     c.step(ds, t.len, dt);
+    if (i === 0) {
+      assert(incomingPulse(b, c.bolts, t.len));
+      assert(!incomingPulse({ ...b, shield: 1 }, c.bolts, t.len));
+      assert(!incomingPulse({ ...b, d: a.d + dir * 160 }, c.bolts, t.len));
+      assert(!incomingPulse(a, c.bolts, t.len));
+      assert(!incomingPulse(far, c.bolts, t.len));
+    }
     b.x += b.side * dt;
     b.d += b.v * dt;
     a.d += a.v * dt;
   }
   assert.equal(a.hits, 1);
-  assert(b.stun > 0 && far.stun === 0);
+  assert(b.pulseLock > 0 && !far.pulseLock);
   a.cd = 0;
   far.d = a.d + dir * 201;
   c.use(a, 1, dir < 0);
@@ -236,16 +243,19 @@ for (const dir of [-1, 1]) {
   advance(33);
   assert.equal(b.slow, 0);
   advance(1);
-  close(b.slow, 2);
+  close(b.slow, 1);
+  assert.equal(b.pulseLock, 0);
   assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
   assert(b.v < 30 && a.hits === 1);
-  advance(120);
+  advance(59);
+  assert(b.slow > 0);
+  advance(1);
   close(b.slow, 0);
   late.x = 1;
   advance(1);
-  close(late.slow, 2);
+  close(late.slow, 1);
   assert.equal(a.hits, 2);
-  advance(220);
+  advance(280);
   assert.equal(c.storms.length, 0);
   assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
 }
@@ -275,7 +285,7 @@ for (const dir of [-1, 1]) {
   assert.equal(p.charge, 0);
 }
 console.log(
-  "Pulse tracking, range, three strikes, 2 s slow, pickup respawn and Slingshot passed",
+  "Pulse tracking, range, three strikes, 1 s slow, pickup respawn and Slingshot passed",
 );
 {
   const p = driver("rail", 1, 7.99, 100, 45);
@@ -336,16 +346,26 @@ console.log("96 outside barrier recoveries with held throttle passed");
   a.slots = [2];
   c.use(a, 0);
   const ds = [a, b, far];
-  for (let i = 0; i < 76 && !b.faint; i++) {
+  for (let i = 0; i < 76 && !b.pulseLock; i++) {
     c.step(ds, t.len, dt);
     for (const p of ds) p.d += p.v * dt;
   }
-  assert.equal(b.faint, 2);
-  assert.equal(b.slow, 2);
+  assert.equal(b.pulseLock, 1);
+  assert.equal(b.slow, 0);
+  assert.equal(b.v, 0);
   assert(b.hp < 100);
   assert.equal(far.hp, 100);
-  for (let i = 0; i < 120; i++) c.step(ds, t.len, dt);
-  assert.equal(b.faint, 0);
+  const before = b.d;
+  for (let i = 0; i < 59; i++) {
+    c.step(ds, t.len, dt);
+    move(b, drive, t, dt);
+  }
+  assert.equal(b.d, before);
+  assert(b.pulseLock > 0);
+  c.step(ds, t.len, dt);
+  assert.equal(b.pulseLock, 0);
+  move(b, drive, t, dt);
+  assert(b.v > 0);
   assert.equal(b.slow, 0);
 }
 {
@@ -368,5 +388,5 @@ console.log("96 outside barrier recoveries with held throttle passed");
   game.combat.use(p, 0);
   assert.equal(p.hp, 100);
   assert.equal(p.wreck, 0);
-  console.log("199 m Pulse, fade, wreck, recovery and Repair passed");
+  console.log("199 m Pulse, freeze, wreck, recovery and Repair passed");
 }

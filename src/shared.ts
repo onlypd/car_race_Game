@@ -346,7 +346,7 @@ export function racer(
     pitchRate: 0,
     hp: 100,
     wreck: 0,
-    faint: 0,
+    pulseLock: 0,
     slide: 0,
     rail: 0,
     impact: 0,
@@ -418,7 +418,7 @@ export const gapOnTrack = (d: number, length: number) =>
 // convert off-centre shunts into lateral impulses. Settle overlap even
 // when the cars are separating, without applying a second impulse.
 export function collide(a: Driver, b: Driver, length: number) {
-  if (a.wreck || b.wreck) return;
+  if (a.wreck || b.wreck || a.pulseLock || b.pulseLock) return;
   if (Math.abs(a.lift - b.lift) > 1.45) return;
   const dx = b.x - a.x;
   if (Math.abs(dx) >= 2) return;
@@ -470,7 +470,7 @@ function barrier(p: Driver, edge: number, normal: number, dt: number) {
 
 // Bound the step for both client prediction and the server simulation.
 export function move(p: Driver, input: Input, track: Track, dt: number) {
-  if (p.wreck) return;
+  if (p.wreck || p.pulseLock) return;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) integrate(p, input, track, dt / steps);
 }

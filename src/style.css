@@ -876,3 +876,31 @@ canvas.turntable {
 .cinema > :not(.finishbar) {
   display: none !important;
 }
+.pulse-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(white, #ffe8e5);
+  pointer-events: none;
+  opacity: 0;
+}
+.danger {
+  display: none;
+  position: absolute;
+  top: 17vh;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.42rem 1rem;
+  background: #be0019;
+  border: 1px solid #ff9191;
+  color: white;
+  font: italic 800 clamp(15px, 1.6vw, 26px) var(--num);
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  box-shadow: 0 0 24px #fc002380;
+}
+.threat .danger {
+  display: block;
+}
+.threat {
+  box-shadow: inset 0 0 7vw #f00027ad;
+}
