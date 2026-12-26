@@ -1,3 +1,4 @@
+import { touchControls, layouts, touchLayout } from "./touch";
 import "@fontsource/archivo-black/latin-400.css";
 import "@fontsource/barlow/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
@@ -110,6 +111,7 @@ const descriptions = [
 const send = (n: string, data?: any) => {
   if (room?.connection.isOpen) room.send(n, data);
 };
+const touch = touchControls(pollControls, send);
 function button(label: string, action: string, i = "", style = "") {
   return (
     '<button class="' +
@@ -511,6 +513,8 @@ async function snapshot(s: any) {
       world.dispose();
       world = null;
     }
+    touch.clear();
+    hud.classList.remove("mobile");
     hud.innerHTML = "";
     lobby();
     return;
@@ -521,6 +525,8 @@ async function snapshot(s: any) {
     if (page !== "results") {
       racing(false);
       play("confirmation_001");
+      touch.clear();
+      hud.classList.remove("mobile");
       hud.innerHTML = "";
       dialog = "";
       overlay.innerHTML = "";
@@ -651,6 +657,7 @@ function display(now: number) {
       el.dataset.content = v;
     }
   };
+  touch.sync(hud, p, !finishAt && !dialog);
   const cinema = !!finishAt && !watch;
   $(".hud").classList.toggle("cinema", cinema);
   $(".finishbar").style.display = finishAt ? "flex" : "none";
@@ -703,7 +710,13 @@ function display(now: number) {
   $(".mirror").classList.toggle("locked", !!behind);
   text(
     ".mirror span",
-    behind ? "LOCK · " + behind.name : hasPulse ? "SHIFT · REAR" : "",
+    behind
+      ? "LOCK · " + behind.name
+      : hasPulse
+        ? touchLayout() === "Off"
+          ? "SHIFT · REAR"
+          : "REAR"
+        : "",
   );
   text(
     ".tow span",
@@ -780,6 +793,7 @@ function display(now: number) {
 }
 function popup(key: string) {
   dialog = key;
+  touch.clear();
   if (!key) {
     overlay.innerHTML = "";
     return;
@@ -806,7 +820,8 @@ function popup(key: string) {
     '"></label>';
   let body =
     key === "settings"
-      ? '<div class="sliders">' +
+      ? line("touch", "Touch controls", opt.touch) +
+        '<div class="sliders">' +
         slider("master") +
         slider("music") +
         slider("engine") +
@@ -852,7 +867,7 @@ function popup(key: string) {
           .join("") +
         "</div>"
       : key === "help"
-        ? '<div class="instructions">WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+        ? '<div class="instructions">Touch · Choose Arrows or Wheel in Settings. Drag the wheel sideways. Hold Gas or Brake to drive or reverse. Tap Front / Rear to change aim, then tap a skill. Hold Look to aim behind.<br>WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
           items
             .map(
               (n, i) =>
@@ -954,6 +969,9 @@ function act(a: string) {
     return;
   }
   if (dialog === "settings") {
+    if (a.startsWith("touch"))
+      opt.touch =
+        layouts[mod(layouts.indexOf(opt.touch) + dir, layouts.length)];
     if (a === "setfullscreen") {
       (document.fullscreenElement
         ? document.exitFullscreen()
@@ -1143,6 +1161,7 @@ addEventListener("keyup", (e) => {
 });
 onblur = () => {
   keys.clear();
+  touch.clear();
   if (page === "race") pollControls();
 };
 let held: boolean[] = [],
@@ -1247,14 +1266,23 @@ function pollControls() {
     if (edge(9)) nav("Escape");
     let key = (a: string, b: string) => +(keys.has(a) || keys.has(b)),
       axis = pad?.axes[0] || 0;
-    rear = keys.has("KeyC") || pressed(3);
+    rear = touch.down("rear") || keys.has("KeyC") || pressed(3);
     input = {
       turn:
+        touch.turn ||
         key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft") ||
         (Math.abs(axis) > 0.13 ? axis : 0),
-      gas: Math.max(pad?.buttons[7]?.value || 0, +keys.has("KeyW")),
-      brake: Math.max(pad?.buttons[6]?.value || 0, +keys.has("KeyS")),
-      drift: keys.has("Space") || pressed(0),
+      gas: Math.max(
+        +touch.down("gas"),
+        pad?.buttons[7]?.value || 0,
+        +keys.has("KeyW"),
+      ),
+      brake: Math.max(
+        +touch.down("brake"),
+        pad?.buttons[6]?.value || 0,
+        +keys.has("KeyS"),
+      ),
+      drift: touch.down("drift") || keys.has("Space") || pressed(0),
     };
   } else {
     input = blank();

@@ -13,6 +13,7 @@ export function quality(i: number) {
 }
 export const settings = {
   ...quality(1),
+  touch: "Auto",
   shake: true,
   cap: 60,
   fps: false,
@@ -23,6 +24,7 @@ export const settings = {
   effects: 0.7,
   ...JSON.parse(localStorage.apex || "{}"),
 } as ReturnType<typeof quality> & {
+  touch: string;
   shake: boolean;
   cap: number;
   fps: boolean;

@@ -918,7 +918,13 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         (1 - Math.exp(-dt * 8));
       const sign = rear ? -1 : 1,
         dir = new V(Math.sin(follow), 0, Math.cos(follow));
-      const distance = tall ? 8.1 : 7.04;
+      // Leave room for the skill row below the car on narrow screens.
+      const portrait = clamp(
+        (1 - engine.getRenderWidth() / engine.getRenderHeight()) * 2,
+        0,
+        1,
+      );
+      const distance = (tall ? 8.1 : 7.04) + portrait * 3.6;
       const p = center.subtract(dir.scale(sign * distance));
       // Stop the chase camera clipping through the barrier when the rear
       // swings out under counter-steer.
@@ -930,10 +936,15 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         p.x = center.x + dx * Math.cos(tangent) + dz * Math.sin(tangent);
         p.z = center.z - dx * Math.sin(tangent) + dz * Math.cos(tangent);
       }
-      p.y = xyz(me.d - sign * 7).y + me.lift * 0.8 + (tall ? 3.15 : 2.46);
+      p.y =
+        xyz(me.d - sign * distance).y + me.lift * 0.8 + (tall ? 3.15 : 2.46);
       cam.position = p;
       const target = center.add(dir.scale(sign * 17));
-      target.y = xyz(me.d + sign * 17).y + me.lift * 0.45 + (tall ? 0.93 : 0.5);
+      target.y =
+        xyz(me.d + sign * 17).y +
+        me.lift * 0.45 +
+        (tall ? 0.93 : 0.5) -
+        portrait * 1.2;
       cam.setTarget(target);
       if (state.phase) {
         if (s.activeCameras?.length !== (state.cinema ? 1 : 2))
@@ -953,7 +964,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       flow(performance.now() * 0.001);
       animate(me.d, performance.now() * 0.001);
       cam.fov +=
-        (0.82 + me.v * 0.0014 + (me.boost ? 0.09 : 0) - cam.fov) *
+        (0.82 +
+          portrait * 0.18 +
+          me.v * 0.0014 +
+          (me.boost ? 0.09 : 0) -
+          cam.fov) *
         Math.min(1, dt * 6);
       speed = me.v * 0.00055;
       if (opt.shake && me.hit) {

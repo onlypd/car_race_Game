@@ -21,6 +21,11 @@ The garage has 12 vehicles. Bajra Turbo is a lightweight three-wheel auto with t
 
 ## Drive
 
+On phones and tablets, **Settings → Touch controls** defaults to Auto (arrows). Choose Wheel to drag sideways for proportional steering. Lifting your thumb centers the wheel. Hold Gas to accelerate, Brake to stop or reverse, and Drift while turning. Look shows the rear camera and Reset recovers your car.
+
+Tap Front or Rear to set the firing direction, then tap any filled skill slot. Holding Look also fires behind you. Tap the pause icon to change settings during a race. Online races continue while the menu is open.
+
+
 |Action|Keyboard|Standard gamepad|
 |---|---|---|
 |Steer|A / D or ← / →|Left stick|
