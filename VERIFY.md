@@ -2,25 +2,32 @@
 
 ## Circuit sourcing and lap checks
 
-Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). The road mesh, safety barriers, markings, signs, lighting rigs and structural pieces are original geometry. Kenney City Kit Roads straight sections were inspected during sourcing. Curved roads here are generated from the shared centerlines. Exact author, file and source references are in [the asset ledger](public/CREDITS.txt). Preview images in public/view0.webp through view4.webp follow table order.
+Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). The road mesh, safety barriers, markings, signs, lighting rigs and structural pieces are original geometry. Kenney City Kit Roads straight sections were inspected during sourcing. Curved roads here are generated from the shared centerlines. Exact author, file and source references are in [the asset ledger](public/CREDITS.txt). Preview images in public/view0.webp through view7.webp follow table order.
 
 |Circuit|Measured 3D path|One lap|Sky / additional downloaded GLBs (file stems)|
 |---|---:|---:|---|
-|Breakwater Run|5,499.99 m|76.33 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
-|Night Freight|4,999.98 m|78.58 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
-|Red Mesa Relay|6,999.99 m|98.87 s|sky2 • rock_largeA, cactus_tall|
-|Pinecrest Pass|5,999.98 m|93.35 s|sky3 • tree_pineTallA_detailed, rock_largeA|
-|Metro Afterhours|6,499.99 m|91.15 s|sky4 • building-a, building-k, building-d|
+|Breakwater Run|5,499.99 m|78.52 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
+|Night Freight|4,999.98 m|84.95 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
+|Red Mesa Relay|6,999.99 m|101.70 s|sky2 • rock_largeA, cactus_tall|
+|Pinecrest Pass|5,999.98 m|97.42 s|sky3 • tree_pineTallA_detailed, rock_largeA|
+|Metro Afterhours|6,499.99 m|95.78 s|sky4 • building-a, building-k, building-d|
+|Mumbai Switchback|4,899.97 m|92.70 s|sky0 • building-a, building-k, building-d, tree_palmDetailedTall|
+|Glacier Crown|5,799.99 m|86.47 s|sky6 • tree_pineTallA_detailed, rock_largeA|
+|Inferno Rift|5,299.99 m|82.10 s|sky7 • rock_largeA|
 
-Run `npm run laps` for the measurements. These are automated standing starts with Kestrel S at 60 simulation steps per second, no combat, using the racing line pilot. Measurements sum the 3D segments including the start-line join. The test also runs the other seven cars. All 40 car and circuit combinations finished with no impacts above the 1.6 m/s contact threshold. Road progress is a continuous distance with bounded lateral displacement. There is no free traversal between nearby sections. Visual review covered chase views of the eight cars and selected sections of all five courses. This is not a full human sightline audit of every corner or the alternate lane. Some scenery has simple geometry and may overlap on inside bends.
+Run `npm run laps` for the measurements. These are automated standing starts with Kestrel S at 60 simulation steps per second, no combat, using the racing line pilot. Measurements sum the 3D segments including the start-line join. The test also runs the other eleven vehicles. All 96 car and circuit combinations finished with no impacts above the 1.6 m/s contact threshold. Road progress is a continuous distance with bounded lateral displacement. There is no free traversal between nearby sections. Visual review covered chase views of the vehicles and selected sections of all eight courses. This is not a full human sightline audit of every corner or the alternate lane. Some scenery has simple geometry and may overlap on inside bends.
 
 ## Impact and item checks
 
-Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 3.94° of roll and moved 1.88 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.03 m/s of forward speed, while a 15 m/s approach left 35.03 m/s.
+Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 5.19° of roll and moved 1.23 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
 
 The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
 
+A 0.5 s throttle-only run starting at 40 m/s through a Breakwater bend moved 2.05 m off the centreline while deviating 0.86 mm from the initial world heading line. Ten alternating 150 ms steering inputs starting at 100 km/h produced no reverse step in any of the 12 vehicles. Standing starts to 100 km/h took 2.50 s for Kestrel S and 1.55 s for Bajra Turbo. The ramp test peaked at 2.76 m over the deck. Item tests include two-direction moving targets and out-of-range misses, three Lightning strikes, late entry, slow duration, 42-tick pickup respawn and the draft threshold for Slingshot.
+
 ## Browser and room tests
+
+The eight-track build was checked in Chromium. The Mumbai input test ran Bajra Turbo with the rear camera active and traced each rendered distance during ten W+A and W+D changes. No frame moved backward. The seven-item render test ran with bloom enabled. Two network clients raced through a disconnect and rejoin on a local accelerated server and agreed on the final results. With the production build, eight clients also passed the room test at normal speed. The static test returned a 404 for health checks and verified both local modes could drive without making matchmaking requests.
 
 Test-only API is gated by VITE_TEST at build time. Set that variable only for a local test build. The API exposes `window.race.get()` for the most recent server snapshot (drivers, d in metres, x, gate, lap, slots, uses, finish in seconds, drops, patches and phase), plus code(), connect(), drop(), frames and preview(). It grants no movement or progress permissions on the server.
 
@@ -36,6 +43,8 @@ REJOIN=1 ROUNDS=2 npm test
 # stop accelerated server and restart with npm start
 node tests/rooms.mjs
 node tests/menu.mjs
+node tests/handling.mjs
+node tests/static.mjs
 node tests/views.mjs 01234567
 node tests/profile.mjs
 node --import tsx tests/effects.ts
@@ -47,12 +56,12 @@ npm run build
 - Eight network clients, zero humans and zero bots connected via colyseus.js on Night Freight. The opening left and right items each had one owner despite the pack passing simultaneously. Public matchmaking was isolated from a private room. Lobby and race host transfer and refusal of a late join passed. This check stops after the opening pickups.
 - A separate eight-racer browser run used zero humans, one Playwright-controlled client and seven server bots. The menu check used keyboard Enter, mouse buttons, solo practice, lap selection, W and Escape. It changed shadows and motion blur in race options and returned to the running race. No physical controller, NAT crossing or public deployment was tested.
 - The uninstrumented production client was also tested using tests/release.mjs against a local TEST_RATE=6 server. Two Chromium contexts went through the real menu, entered different names and cars, created and joined by code, readied, started, held W and returned identical results. Diagnostic API absence was asserted.
-- The effects test renders all six items with bloom, checks for browser errors and exercises dynamic resolution with synthetic frame intervals. Set CAPTURES to an existing directory to save screenshots.
+- The effects test renders all seven items with bloom, checks for browser errors and exercises dynamic resolution with synthetic frame intervals. Set CAPTURES to an existing directory to save screenshots.
 - These are development and release-candidate checks. Test runs span multiple revisions. A fresh release build omits the diagnostic API.
 
-## Performance
+## Earlier performance measurements
 
-Chromium ran the instrumented production build with ANGLE Vulkan SwiftShader on the same two-core Cloud environment before and after the changes. The sample uses the first 25 frame intervals after the first frame on Breakwater Run with seven bots, Medium, 1920 × 1080 viewport, 85% internal scale and a 60 FPS cap. Dynamic resolution was off. The updated Medium preset also skips multisample anti-aliasing on engine creation.
+These figures predate the rear camera and new scenery. Chromium ran the instrumented production build with ANGLE Vulkan SwiftShader on the same two-core Cloud environment before and after the changes. The sample uses the first 25 frame intervals after the first frame on Breakwater Run with seven bots, Medium, 1920 × 1080 viewport, 85% internal scale and a 60 FPS cap. Dynamic resolution was off. The updated Medium preset also skips multisample anti-aliasing on engine creation.
 
 |Measurement|Original cef2a39|Updated|
 |---|---:|---:|

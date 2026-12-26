@@ -8,7 +8,7 @@ import {
   TransformNode,
   V,
 } from "./babylon";
-import { Bolt, Burst, Patch } from "./combat";
+import { lightningTiming, Bolt, Burst, Patch, Storm } from "./combat";
 import { clamp, colors, Driver, gapOnTrack, Track } from "./shared";
 import { glyphs } from "./icons";
 import { settings } from "./config";
@@ -200,8 +200,21 @@ export function effects(
       contacts: 0,
       lastD: NaN,
       lastX: 0,
+      lastYaw: 0,
     };
   });
+  // Reuse a small pool of soft, camera-facing tyre smoke. Marks and
+  // smoke originate at the rotated axle rather than the lane centre.
+  const haze = halo(t.id === 6 ? "#cfebff" : "#c6c5c2");
+  haze.alpha = 0.48;
+  const smoke = Array.from({ length: 12 }, () => {
+    const m = plane("tyre smoke", 1, 1, haze);
+    m.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    m.layerMask = 1;
+    return { m, life: 0, drift: V.Zero() };
+  });
+  let puff = 0,
+    smokeAt = 0;
   const oilMat = decal("slick", (c) => {
     const g = c.createRadialGradient(128, 128, 10, 128, 128, 120);
     for (const [index, color] of [
@@ -304,8 +317,85 @@ export function effects(
       a.size = j % 6 === 0 ? 0.12 : 0.035;
     }
   }
+  const fields: Mesh[] = [];
+  const clouds = decal("electric field", (c) => {
+    const g = c.createRadialGradient(128, 128, 0, 128, 128, 125);
+    g.addColorStop(0, "#ecfaffde");
+    g.addColorStop(0.4, "#5061ff9e");
+    g.addColorStop(0.92, "#353dbbae");
+    g.addColorStop(1, "#bdfaff00");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = "#a2edff";
+    c.shadowBlur = 6;
+    c.shadowColor = "#77e6ff";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(128, 128, 118, 0, Math.PI * 2);
+    c.stroke();
+    c.translate(128, 128);
+    for (let i = 0; i < 10; i++) {
+      c.rotate(Math.PI / 5);
+      c.beginPath();
+      c.moveTo(4, 0);
+      c.lineTo(37, 9);
+      c.lineTo(46, -12);
+      c.lineTo(72, 6);
+      c.lineTo(91, -7);
+      c.lineTo(118, 13);
+      c.stroke();
+    }
+  });
+  function lightning(
+    storms: Storm[],
+    near: (d: number) => number,
+    now: number,
+  ) {
+    const blue = rgb("#5179ff"),
+      white = rgb("#ecffff");
+    while (fields.length < storms.length)
+      fields.push(plane("shock zone", 7.3, 7.3, clouds));
+    fields.forEach((field, i) => {
+      const storm = storms[i];
+      field.setEnabled(!!storm && near(storm.d) < 165);
+      if (!field.isEnabled()) return;
+      const { d, x, age, strikes } = storm;
+      field.position = xyz(d, x, 0.11);
+      field.rotation.set(Math.PI / 2 + slope(d), t.pose(d).h, now * 0.81);
+      field.scaling.setAll(
+        strikes < lightningTiming.count ? 0.69 + 0.12 * Math.sin(now * 20) : 1,
+      );
+      if (!strikes || age - (strikes - 1) * lightningTiming.interval > 0.19)
+        return;
+      // Forked lightning runs from the road to the clouds in world space.
+      const h = t.pose(d).h;
+      const right = new V(Math.cos(h), 0, -Math.sin(h));
+      function segment(a: V, b: V, width: number, color: C, alpha: number) {
+        const w = right.scale(width);
+        quad(a.add(w), a.subtract(w), b.subtract(w), b.add(w), color, alpha);
+      }
+      let a = field.position;
+      for (let j = 1; j <= 19; j++) {
+        const jitter =
+          Math.sin(13 * j + strikes * 5 + Math.floor(now * 22)) * 1.12;
+        const b = xyz(
+          d + Math.sin(j),
+          x + jitter + (strikes - 2) * j * 0.19,
+          j * 1.46,
+        );
+        segment(a, b, 0.31, blue, 0.48);
+        segment(a, b, 0.093, white, 1);
+        if (j % 4 === 0) {
+          const c = b.add(right.scale(jitter * 2 + 1));
+          c.y -= 1;
+          segment(b, c, 0.046, white, 0.95);
+          segment(c, c.add(new V(0.4, -2, 0)), 0.026, blue, 0.96);
+        }
+        a = b;
+      }
+    });
+  }
   function particles(dt: number) {
-    count = 0;
     for (const a of rings) {
       if (a.life <= 0 || (a.life -= dt) <= 0) continue;
       const r = 0.4 + (1 - a.life / 0.42) * 4.3;
@@ -365,6 +455,7 @@ export function effects(
       drops: number[];
       patches: Patch[];
       bolts?: Bolt[];
+      storms?: Storm[];
       bursts?: Burst[];
     },
     me: Driver,
@@ -377,6 +468,8 @@ export function effects(
       for (const a of sparks) a.life = 0;
     }
     const near = (d: number) => Math.abs(gapOnTrack(d - me.d, t.len));
+    count = 0;
+    lightning(state.storms || [], near, now);
     reflections.forEach((m, i) => {
       m.setEnabled(settings.reflections);
       const d =
@@ -413,7 +506,9 @@ export function effects(
         return;
       }
       a.shade.setEnabled(settings.shadows);
-      a.brake.setEnabled(p.braking);
+      a.shade.position.y = 0.058 - p.lift;
+      a.shade.scaling.setAll(1 / (1 + p.lift * 0.19));
+      a.brake.setEnabled(p.braking && !p.lift);
       a.field.setEnabled(p.shield > 0);
       a.field.rotation.y = now * 1.9;
       a.aura.setEnabled(!!(p.heal || p.charge));
@@ -437,26 +532,78 @@ export function effects(
           Math.round(clamp(p.impact * 2, 5, 35)),
         );
       a.contacts = p.contacts;
+      if (p.tow || (p.charge && p.draft > 0.05)) {
+        for (let j = 0; j < 4; j++) {
+          const d = p.d + 1 + ((((j * 3.5 - now * 19) % 14) + 14) % 14);
+          const color = signs[5].solid.emissiveColor;
+          for (let side of [-1, 1]) {
+            const x = p.x + 1.35 * side;
+            quad(
+              xyz(d, x, 0.16),
+              xyz(d + 0.55, x, 0.16),
+              xyz(d + 1.74, p.x, 0.16),
+              xyz(d + 1.19, p.x, 0.16),
+              color,
+              p.tow ? 0.92 : 0.6,
+            );
+          }
+        }
+      }
       if (
         settings.particles &&
+        !p.lift &&
         (p.drifting || p.slip || p.slide || p.braking) &&
         Math.abs(p.v) > 7 &&
         Math.abs(p.d - a.lastD) < 9
       ) {
+        const axle = p.car === 8 ? 1.1 : 1.4;
+        const tyre = (d: number, x: number, yaw: number, side: number) => {
+          const u = Math.cos(yaw),
+            v = Math.sin(yaw);
+          return xyz(d - axle * u - side * v, x + side * u - axle * v, 0.069);
+        };
+        const smoking =
+          p.id === me.id &&
+          now > smokeAt &&
+          (p.slip ||
+            p.slide ||
+            (p.drifting && Math.abs(p.yaw - p.travel) > 0.065));
+        if (smoking) smokeAt = now + 0.069;
         for (const h of [-0.8, 0.8]) {
           const mark = marks[markId++ % marks.length];
           mark.points = [
-            xyz(p.d - 1.45, p.x + h - 0.105, 0.069),
-            xyz(p.d - 1.45, p.x + h + 0.105, 0.069),
-            xyz(a.lastD - 1.45, a.lastX + h + 0.105, 0.069),
-            xyz(a.lastD - 1.45, a.lastX + h - 0.105, 0.069),
+            tyre(p.d, p.x, p.yaw, h - 0.105),
+            tyre(p.d, p.x, p.yaw, h + 0.105),
+            tyre(a.lastD, a.lastX, a.lastYaw, h + 0.105),
+            tyre(a.lastD, a.lastX, a.lastYaw, h - 0.105),
           ];
+          if (smoking) {
+            const f = smoke[puff++ % smoke.length],
+              angle = t.pose(p.d).h + p.yaw;
+            f.life = 0.56;
+            f.m.position.copyFrom(mark.points[0]);
+            f.drift.set(
+              h * 2 * Math.cos(angle),
+              1.42,
+              -h * 2 * Math.sin(angle),
+            );
+          }
           mark.life = 2.5;
         }
       }
       a.lastD = p.d;
       a.lastX = p.x;
+      a.lastYaw = p.yaw;
     });
+    for (const f of smoke) {
+      if (!settings.particles) f.life = 0;
+      f.life = Math.max(0, f.life - dt);
+      f.m.setEnabled(f.life > 0);
+      if (!f.life) continue;
+      f.m.position.addInPlace(f.drift.scale(dt));
+      f.m.scaling.setAll(0.36 + (0.56 - f.life) * 3.35);
+      f.m.visibility = f.life * 1.6;
+    }
     const bolts = state.bolts || [];
     while (shots.length < bolts.length) shots.push(projectile());
     shots.forEach(({ head, tail }, i) => {
@@ -469,8 +616,16 @@ export function effects(
         x = b.x + b.side * age;
       head.position = xyz(d, x, 1);
       head.rotation.y = now * 23;
-      tail.position = xyz(d - 4.5, x, 1);
-      tail.rotation.set(Math.PI / 2 + slope(d), t.pose(d).h, 0);
+      tail.position = xyz(
+        d - 4.5 * b.direction,
+        x - (4.5 * b.side) / Math.abs(b.speed),
+        1,
+      );
+      tail.rotation.set(
+        Math.PI / 2 + slope(d),
+        t.pose(d).h + Math.atan2(b.side, b.speed),
+        0,
+      );
     });
     while (oil.length < state.patches.length) {
       const orb = M.CreatePolyhedron("pod", { type: 2, size: 0.68 }, s);

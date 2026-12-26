@@ -719,3 +719,73 @@ section {
     height: 1.55rem;
   }
 }
+.mirror {
+  position: absolute;
+  top: 2vh;
+  left: 34%;
+  width: 32%;
+  height: 12vh;
+  outline: 3px solid #11121e;
+  box-shadow:
+    0 3px 12px #0009,
+    inset 0 0 1rem #0006;
+  border: 1px solid #fff6;
+}
+.mirror b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  box-shadow:
+    0 0 0 2px #0b1426ae,
+    0 0 0 6px #ffffff30;
+}
+.mirror.locked b {
+  background: #ff334a;
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 8px #ff003080;
+}
+.mirror span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font: 700 0.9rem var(--num);
+  background: #10152bdd;
+  padding: 0.15em 0.5em;
+}
+.mirror span:empty {
+  display: none;
+}
+.mirror.locked span {
+  background: #a91b32;
+}
+.hud .msg {
+  top: 16vh;
+  font-size: min(2.25rem, 5vh);
+}
+.tow {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 24%;
+  background: #151420ed;
+  padding: 0.55rem 1rem;
+  color: #fff36b;
+  min-width: 16rem;
+  text-align: center;
+  font: italic 800 1.18rem var(--num);
+  text-transform: uppercase;
+}
+.tow div {
+  height: 0.25rem;
+  background: #ffe900;
+  margin-top: 0.25rem;
+}
+.hud.launched {
+  box-shadow: inset 0 0 6vw #f8ec4588;
+}

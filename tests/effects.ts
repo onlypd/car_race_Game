@@ -29,13 +29,14 @@ try {
   const p = racer("a", "Me", 0, 0);
   p.x = 0;
   p.d = 82;
-  for (const n of [0, 1, 2, 3, 4, 5]) {
+  for (const n of [0, 1, 2, 3, 4, 5, 6]) {
     const c = new Combat();
     p.hit = p.roll = 0;
     p.slots = [n, -1];
     p.cd = p.heal = p.shield = p.boost = p.charge = 0;
     c.use(p, 0);
     if (n === 2) c.step([p], 5500, 0.045);
+    if (n === 6) c.step([p], 5500, 0.6);
     if (n === 3) c.step([p], 5500, 0.33);
     if (n === 4) {
       c.emit({ x: 1, d: 88 }, "hit", 2);
@@ -44,7 +45,7 @@ try {
       p.contacts++;
       p.impact = 12;
     }
-    const state = { ...c, drivers: [p], drops: [] };
+    const state = { phase: "race", ...c, drivers: [p], drops: [] };
     await page.evaluate(
       async ({ state, n }) => {
         const w = (window as any).prevWorld;
@@ -80,7 +81,7 @@ try {
   assert.deepEqual(levels, [1, 0.9, 0.5, 0.55, 1]);
   assert.deepEqual(errors, []);
   console.log(
-    "Rendered all six items, including a rear-view Slick and an impact",
+    "Rendered all seven items with mirror, including a rear-view Slick and an impact",
   );
 } finally {
   await browser.close();

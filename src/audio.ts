@@ -1,6 +1,6 @@
 import { settings as opt } from "./config";
 import type { Burst } from "./combat";
-import { Driver, items, clamp, gapOnTrack } from "./shared";
+import { gear, cars, Driver, items, clamp, gapOnTrack } from "./shared";
 let ctx: AudioContext,
   master: GainNode,
   music: GainNode,
@@ -92,6 +92,7 @@ export function racing(active: boolean) {
   impacts.clear();
   if (!race) {
     get("pulse");
+    get("strike");
     get("crunch");
     race = add("rival", music, true);
     low = add("engine", engine, true);
@@ -110,6 +111,8 @@ export function effectsAudio(bursts: Burst[], p: Driver, length: number) {
   for (const b of bursts) {
     const vol = 1 / (1 + Math.abs(gapOnTrack(b.d - p.d, length)) * 0.04),
       pan = (b.x - p.x) / 9;
+    if (b.kind === "strike")
+      play("strike", pan, 0.86 + Math.random() * 0.25, 0.78 * vol);
     if (b.kind === "fire") play("pulse", pan, 1, 0.83 * vol);
     if (b.kind === "block") play("glass_001", pan, 0.78, vol);
     if (b.kind === "hit")
@@ -119,21 +122,21 @@ export function effectsAudio(bursts: Burst[], p: Driver, length: number) {
 }
 let impacts = new Map<string, number>(),
   last = new Map<string, number>();
-export function sound(
-  p: Driver,
-  ds: Driver[],
-  time: number,
-  gas: number,
-  length: number,
-) {
+export function sound(p: Driver, ds: Driver[], time: number, length: number) {
   if (!running) return;
   let next = Math.ceil(-time);
   if (count === 10) play("rev", 0, 1, 0.5);
   if (next !== count && next >= 0)
     play(next ? "bong_001" : "confirmation_001", 0, next ? 1 : 1.4);
   count = next;
-  let k = [1, 0.74, 0.91, 1.26][p.car >> 1],
-    rpm = 0.63 + Math.abs(p.v) * 0.013 + (Math.abs(p.v) % 18) * 0.021;
+  const k = [1, 0.74, 0.91, 1.26, 1.13, 1.04][p.car >> 1],
+    load = (Math.abs(p.v) * 3.6) / cars[p.car].max,
+    rpm =
+      0.58 +
+      0.18 * p.throttle +
+      Math.min(1.34, (load * 6) / (gear(p) + 0.18)) * 0.99 +
+      0.25 * load;
+  const gas = p.throttle;
   low(0.39 - gas * 0.17, k * rpm);
   high(0.065 + gas * 0.3, rpm * k * 1.42);
   const slip = clamp(Math.abs(p.side) / 13, 0, 1);
@@ -171,7 +174,10 @@ export function sound(
       let item = items.indexOf(q.event);
       if (
         item === 2 ||
-        /^(Pulse from|Hit |Blocked |.+ blocked|Slick hit)/.test(q.event)
+        item === 6 ||
+        /^(Electrified|Shocked|Pulse from|Hit |Blocked |.+ blocked|Slick hit)/.test(
+          q.event,
+        )
       )
         continue;
       if (q.event === "Slingshot fired") item = 0;

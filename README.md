@@ -15,6 +15,10 @@ Open http://localhost:2567. The included dist/ is ready. Bot race and Solo pract
 
 Press **Start engine**, pick Bot race, choose a car, enter a driver name, select a course and lap count, then Continue. Press **Ready up** and **Start race**. Practice has no opponents. For the shortest session set one lap. Bot race defaults to seven AI. Esc opens race options while the competition continues. On the results screen the host can open a rematch lobby with the same settings. Everyone readies again.
 
+## New circuits and vehicles
+
+The garage has 12 vehicles. Bajra Turbo is a lightweight three-wheel auto with the strongest launch. Veloce V12, M Touring and Carrera Club have distinct bodywork, trim, gearing and handling. Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
+
 ## Drive
 
 |Action|Keyboard|Standard gamepad|
@@ -25,12 +29,13 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 |Rear view|C|Y|
 |Recover on course|R|B|
 |Items|Q / E|LB / RB|
+|Fire Pulse behind|Shift or C + Q / E|Y + LB / RB|
 |Options|Esc|Start|
 |Menu|Arrow keys, Enter, Esc, mouse|D-pad, A, B|
 
 Use the keyboard to enter names and join codes. Click the speaker to mute. Settings are local to the browser. For slower devices choose Low, or enable **Dynamic resolution**. It can reduce the internal render scale to 50% under sustained load. Your selected scale is the ceiling. Enable **FPS display** to see the current scale. **Camera shake** and **Particles** can be switched off independently. Custom appears after manual changes.
 
-The cars follow the road tangent. Lift off or brake before tight bends. The chassis pitches under braking, rolls into slides and settles as the tyres regain grip. Night Freight has 7% less grip in the rain. Sideswipes and offset bumper strikes knock lighter cars farther sideways. Countersteer after a hit, or spend Repair to regain control sooner.
+W applies throttle along your current heading. Use A or D to turn, then release to hold the new heading. Lift off or brake before tight bends. Tap Space as you turn to let the rear slide, then release and countersteer to recover grip. The chassis pitches under braking, rolls into slides and settles as the tyres regain grip. Night Freight has 7% less grip in the rain. Glacier Crown has 30% less grip on ice. Line up with the yellow chevrons to jump a ramp. Steering has no effect while airborne. Sideswipes and offset bumper strikes knock lighter cars farther sideways. Countersteer after a hit, or spend Repair to regain control sooner.
 
 The impact readout shows the size of the velocity change (Δv) in km/h. The results strip shows your successful attacks, shield blocks, total distance drifting and strongest impact, including wall strikes. Damage effects are cosmetic. A hard hit costs speed and grip without permanently disabling the car.
 
@@ -39,13 +44,14 @@ Steer into bends early. Brake when a warning appears. Staying on the throttle wi
 |Item|Use and counterplay|
 |---|---|
 |Surge|2.3 seconds of thrust. Save for exits.|
-|Aegis|Block pulses from behind for 5 seconds. Wait for the blue field to expire before firing.|
-|Pulse|Fire a red bolt ahead. Steering adds lateral lead. It gains 110 m in about 0.67 s against a car travelling at your launch speed. The first unshielded hit knocks the car sideways. Aegis absorbs the bolt.|
+|Aegis|Block Pulse from either direction for 5 seconds. Wait for the blue field to expire before firing.|
+|Pulse|Fire forward or backward. Pulse homes on a rival within a narrow cone up to 55 m away. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
 |Slick|Throw a purple pod behind you. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
 |Repair|Recover grip, end stun and restore forward speed.|
-|Slingshot|Activate, then follow a rival within 4–42 m for 0.8 seconds to launch. Break the tow by changing lanes.|
+|Slingshot|Arm for 10 s. Follow in a rival’s lane at a gap of 4–42 m. Fill the yellow meter with 0.8 s of drafting to launch a 3.4 s boost. Requires a rival.|
+|Lightning|Three strikes hit one spot 20 m ahead at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 4 s. Anyone entering, including the caster, slows for 2 s once per field. Steer around it or clear it on a ramp.|
 
-Items share a 0.6 second cooldown. On Metro take the right lane before the orange median at 4.24 km for a narrow boost route. The lanes merge at 4.53 km before the next gate.
+Pickups respawn after 0.7 seconds. Both slots share a 0.6 second cooldown. On Metro take the right lane before the orange median at 4.24 km for a narrow boost route. The lanes merge at 4.53 km before the next gate.
 
 ## Host for friends
 
@@ -62,7 +68,7 @@ The server accepts up to eight human seats. Bot fill is limited by remaining gri
 ## Source and checks
 
 - src/shared.ts contains tuning, arc-length tracks, handling and AI line following.
-- src/simulation.ts runs shared race rules and server.ts handles multiplayer transport. Two fixed 60 Hz steps per 30 Hz update, with 15 Hz race snapshots. src/main.ts predicts the local car and advances remote cars to the same display time.
+- src/simulation.ts runs shared race rules and server.ts handles multiplayer transport. Two fixed 60 Hz steps per 30 Hz update, with 15 Hz race snapshots. Local games sample the fixed-step simulation between snapshots. For online play src/main.ts predicts the local car and advances remote cars to the same display time.
 - src/combat.ts simulates projectiles and traps. src/effects.ts draws pickups, lights, tyres and impacts. Run `npm run physics` and `npm run laps` for offline checks.
-- src/view.ts builds one Babylon scene per selected course. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
+- src/view.ts builds one Babylon scene per selected course. src/scenery.ts batches roadside decorations and animates wildlife. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
 - See [verification](VERIFY.md) and [asset ledger](public/CREDITS.txt).

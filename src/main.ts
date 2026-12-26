@@ -5,6 +5,9 @@ import "@fontsource/barlow-condensed/latin-800-italic.css";
 import { Client, Room } from "colyseus.js";
 import {
   blank,
+  lengths,
+  gear,
+  roadSpeed,
   cars,
   circuit,
   colors,
@@ -20,7 +23,7 @@ import {
 } from "./shared";
 import { icon, badge } from "./icons";
 import { settings as opt, quality, presets, save } from "./config";
-import type { Burst } from "./combat";
+import { type Burst, targetFor } from "./combat";
 import { effectsAudio, play, racing, unlock, sound, mix } from "./audio";
 import "./style.css";
 const $ = (s: string) => document.querySelector(s) as HTMLElement,
@@ -68,8 +71,11 @@ const descriptions = [
   "Late afternoon  /  Canyon",
   "Dawn  /  Alpine forest",
   "Blue hour  /  Downtown",
+  "India  /  Tight hairpins",
+  "Aurora  /  Ice • reduced grip",
+  "Volcano  /  Lava fields",
 ];
-const lengths = ["5.50", "5.00", "7.00", "6.00", "6.50"];
+
 const send = (n: string, data?: any) => {
   if (room?.connection.isOpen) room.send(n, data);
 };
@@ -177,8 +183,8 @@ function garage() {
       small("prev", "chevron-left") +
       "<div><label>" +
       c.type +
-      " &nbsp; / &nbsp; 0" +
-      (car + 1) +
+      " &nbsp; / &nbsp; " +
+      String(car + 1).padStart(2, "0") +
       "</label><h3>" +
       c.name +
       "</h3></div>" +
@@ -224,7 +230,7 @@ function select() {
       '.webp)"></div><div class="row">' +
       small("prev", "chevron-left") +
       "<div><label>" +
-      lengths[course] +
+      (lengths[course] / 1000).toFixed(2) +
       " km &nbsp; / &nbsp; " +
       descriptions[course] +
       "</label><h3>" +
@@ -473,7 +479,7 @@ function display(now: number) {
                 : now - lastMsg < 1400
                   ? p.event
                   : p.shield
-                    ? "Rear shield"
+                    ? "Pulse shield"
                     : p.charge
                       ? "Draft to launch"
                       : p.draft > 0.3
@@ -483,6 +489,9 @@ function display(now: number) {
                             ? "Brake   ››"
                             : "‹‹   Brake"
                           : "";
+  const hasPulse = p.slots.includes(2);
+  const behind = hasPulse && targetFor(p, state.drivers, track.len, -1);
+  const ahead = hasPulse && targetFor(p, state.drivers, track.len, 1);
   let slots = p.slots
     .map(
       (n, i) =>
@@ -497,6 +506,7 @@ function display(now: number) {
     .join("");
   if (!hud.firstElementChild) {
     hud.innerHTML = `<div class="hud"><div class="weather"></div>
+      <div class="mirror"><b></b><span></span></div><div class="tow"><span></span><div></div></div>
       <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
       <div class="lap"><span></span><div></div></div>
       <div class="msg"></div>
@@ -518,6 +528,27 @@ function display(now: number) {
     }
   };
   $(".hud").classList.toggle("fast", !!p.boost);
+  $(".hud").classList.toggle("launched", !!p.tow);
+  $(".mirror").classList.toggle("locked", !!behind);
+  text(
+    ".mirror span",
+    behind ? "LOCK · " + behind.name : hasPulse ? "SHIFT · REAR" : "",
+  );
+  text(
+    ".tow span",
+    p.charge && list.length === 1
+      ? "Slingshot needs a rival • solo practice"
+      : p.tow
+        ? "Slingshot • Launch " + p.tow.toFixed(1) + " s"
+        : p.charge
+          ? "Follow a rival 4–42 m ahead  •  " +
+            Math.min(100, Math.round(125 * p.draft)) +
+            "%"
+          : "",
+  );
+  $(".tow").hidden = !(p.charge || p.tow);
+  $(".tow div").style.width =
+    100 * Math.min(1, p.tow ? p.tow / 3.4 : p.draft / 0.8) + "%";
   $(".weather").classList.toggle("rain", opt.particles && state.track === 1);
   text(".pos strong", String(position).padStart(2, "0"));
   html(
@@ -540,37 +571,39 @@ function display(now: number) {
   html(".slots", slots);
   $(".slots").style.setProperty("--cd", (100 * p.cd) / 0.6 + "%");
   text(".speed strong", Math.round(Math.abs(p.v * 3.6)).toString());
-  text(
-    ".speed span",
-    p.v < 0
-      ? "R"
-      : p.v < 0.5
-        ? "N"
-        : String(1 + Math.floor(Math.abs(p.v) / 18)),
-  );
+  text(".speed span", p.v < 0 ? "R" : p.v < 0.5 ? "N" : String(gear(p)));
   $(".speed div").style.width =
     clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) + "%";
-  const status = p.hit
-    ? `Impact · ${(p.impact * 3.6).toFixed(0)} km/h Δv`
-    : p.slip
-      ? `Slip · ${p.slip.toFixed(1)} s`
-      : p.shield
-        ? `Aegis · ${p.shield.toFixed(1)} s`
-        : p.boost
-          ? `${p.tow ? "Slingshot" : "Surge"} · ${p.boost.toFixed(1)} s`
-          : p.charge
-            ? `Tow · ${Math.round(Math.min(1, p.draft / 0.8) * 100)}%`
-            : p.drifting
-              ? `Drift · ${Math.round(p.driftMetres)} m`
-              : "";
+  const status = p.slow
+    ? "Shocked · " + p.slow.toFixed(1) + " s"
+    : p.air
+      ? "Airborne · " + p.lift.toFixed(1) + " m"
+      : p.hit
+        ? `Impact · ${(p.impact * 3.6).toFixed(0)} km/h Δv`
+        : p.slip
+          ? `Slip · ${p.slip.toFixed(1)} s`
+          : p.shield
+            ? `Aegis · ${p.shield.toFixed(1)} s`
+            : p.boost
+              ? `${p.tow ? "Slingshot" : "Surge"} · ${p.boost.toFixed(1)} s`
+              : p.charge
+                ? `Arm time · ${p.charge.toFixed(1)} s`
+                : hasPulse
+                  ? (ahead ? "Lock · " + ahead.name + "   /   " : "") +
+                    "Shift + item to fire back"
+                  : p.drifting
+                    ? `Drift · ${Math.round(p.driftMetres)} m`
+                    : "";
   text(".statusbar", status);
-  $(".statusbar").style.color = p.hit
-    ? "#ff9473"
-    : p.slip
-      ? colors[3]
-      : p.shield
-        ? colors[1]
-        : colors[0];
+  $(".statusbar").style.color = p.slow
+    ? colors[6]
+    : p.hit
+      ? "#ff9473"
+      : p.slip
+        ? colors[3]
+        : p.shield
+          ? colors[1]
+          : colors[0];
 }
 function popup(key: string) {
   dialog = key;
@@ -646,7 +679,7 @@ function popup(key: string) {
           .join("") +
         "</div>"
       : key === "help"
-        ? '<div class="instructions">WASD / Arrows · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E · Items<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+        ? '<div class="instructions">WASD / Arrows · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E · Items<br>Shift + Q / E · Fire Pulse behind you<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
           items
             .map(
               (n, i) =>
@@ -659,11 +692,12 @@ function popup(key: string) {
                 " <span>" +
                 [
                   "Boost for 2.3 seconds",
-                  "Block pulses from behind for 5 seconds",
-                  "Fire ahead • steer to lead the shot",
+                  "Block Pulse in either direction for 5 seconds",
+                  "Homing • 55 m. Shift + Q/E fires back",
                   "Throw behind • 9 seconds on the road",
                   "Clear disruption and restore speed",
-                  "Follow within 42 m for 0.8 s to launch",
+                  "Follow 4–42 m behind for 0.8 s to launch",
+                  "3 strikes at 20 m • 2 s slow",
                 ][i] +
                 "</span></p>",
             )
@@ -779,10 +813,10 @@ function act(a: string) {
   }
   if (a === "prev" || a === "next") {
     if (page === "garage") {
-      car = mod(car + dir, 8);
+      car = mod(car + dir, cars.length);
       garage();
     } else {
-      course = mod(course + dir, 5);
+      course = mod(course + dir, routes.length);
       select();
     }
   }
@@ -869,6 +903,10 @@ function nav(k: string) {
       )
     ].focus();
 }
+// Send directional changes at the key event. A quick reversal can
+// otherwise land entirely between two gamepad/network polls.
+const driveKey = (code: string) =>
+  /^(Key[WASDC]|Arrow(Left|Right|Up|Down)|Space)$/.test(code);
 addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -886,21 +924,31 @@ addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (driveKey(e.code)) pollControls();
   if (e.code === "KeyQ" || e.code === "KeyE")
-    send("use", e.code === "KeyQ" ? 0 : 1);
+    send("use", {
+      slot: e.code === "KeyQ" ? 0 : 1,
+      backward: e.shiftKey || keys.has("KeyC"),
+    });
   if (e.code === "KeyR") send("reset");
 });
-addEventListener("keyup", (e) => keys.delete(e.code));
-onblur = () => keys.clear();
+addEventListener("keyup", (e) => {
+  keys.delete(e.code);
+  if (page === "race" && !dialog && driveKey(e.code)) pollControls();
+});
+onblur = () => {
+  keys.clear();
+  if (page === "race") pollControls();
+};
 let held: boolean[] = [],
   rear = false;
-setInterval(() => {
+function pollControls() {
   let pad = navigator.getGamepads?.()?.[0],
     pressed = (i: number) => !!pad?.buttons[i]?.pressed,
     edge = (i: number) => pressed(i) && !held[i];
   if (page === "race" && !dialog) {
-    if (edge(4)) send("use", 0);
-    if (edge(5)) send("use", 1);
+    if (edge(4)) send("use", { slot: 0, backward: pressed(3) });
+    if (edge(5)) send("use", { slot: 1, backward: pressed(3) });
     if (edge(1)) send("reset");
     if (edge(9)) nav("Escape");
     let key = (a: string, b: string) => +(keys.has(a) || keys.has(b)),
@@ -933,7 +981,8 @@ setInterval(() => {
   }
   held = pad?.buttons.map((b) => b.pressed) || [];
   if (state?.phase === "race") send("drive", input);
-}, 33);
+}
+setInterval(pollControls, 33);
 let lastHUD = 0,
   frames: number[] = [],
   pred: Driver | undefined;
@@ -946,59 +995,81 @@ function frame(now: number) {
   if (frames.length > 200) frames.shift();
   last = now;
   let age = clamp((now - received) / 1000, 0, 0.12);
-  const drivers = state.drivers.map((p: Driver, i: number) => {
-    let q = { ...p },
-      a = prev?.drivers[i];
-    if (state.phase === "race" && !p.finish) {
-      if (p.id === room.sessionId) {
-        move(q, input, track, age);
-        if (
-          pred &&
-          pred.contacts === q.contacts &&
-          Math.abs(pred.d - q.d) < 6
-        ) {
-          move(pred, input, track, dt);
-          const w = Math.min(1, dt * 12);
-          q.d = pred.d + (q.d - pred.d) * w;
-          q.x = pred.x + (q.x - pred.x) * w;
+  const local =
+    room instanceof LocalRoom && state.phase === "race"
+      ? room.sample(performance.now())
+      : null;
+  const drivers = (local?.drivers ?? state.drivers).map(
+    (p: Driver, i: number) => {
+      let q = { ...p },
+        a = prev?.drivers[i];
+      if (state.phase === "race" && !p.finish) {
+        if (local) {
+          q.d += roadSpeed(p, track) * local.age;
+          q.x = clamp(q.x + p.side * local.age, -8, 8);
+        } else if (p.id === room.sessionId) {
+          move(q, input, track, age);
+          if (
+            pred &&
+            pred.contacts === q.contacts &&
+            pred.reset === q.reset &&
+            Math.abs(pred.d - q.d) < 6
+          ) {
+            const lastD = pred.d;
+            move(pred, input, track, dt);
+            const w = Math.min(1, dt * 12);
+            q.d = pred.d + (q.d - pred.d) * w;
+            if (p.v > 0 && input.gas) q.d = Math.max(lastD, q.d);
+            q.yaw = pred.yaw + (q.yaw - pred.yaw) * w;
+            q.travel = pred.travel + (q.travel - pred.travel) * w;
+            q.x = pred.x + (q.x - pred.x) * w;
+          }
+          pred = q;
+        } else if (a) {
+          // Advance both cars to the same render time. Rendering rivals a
+          // snapshot behind would put their bumpers ~5 m behind at 270 km/h.
+          const travel = (r: Driver) => roadSpeed(r, track);
+          const elapsed = state.time - prev.time;
+          const w =
+            p.contacts === a.contacts &&
+            elapsed > 0 &&
+            elapsed < 0.13 &&
+            Math.abs(p.d - a.d) < 11
+              ? 1 - clamp(age * 24, 0, 1)
+              : 0;
+          q.d =
+            p.d +
+            travel(p) * age +
+            clamp(a.d + travel(a) * elapsed - p.d, -0.6, 0.6) * w;
+          q.x = clamp(
+            p.x +
+              p.side * age +
+              clamp(a.x + a.side * elapsed - p.x, -0.25, 0.25) * w,
+            -8,
+            8,
+          );
+          q.roll = p.roll + (a.roll - p.roll) * w;
+          q.pitch = p.pitch + (a.pitch - p.pitch) * w;
         }
-        pred = q;
-      } else if (a) {
-        // Advance both cars to the same render time. Rendering rivals a
-        // snapshot behind would put their bumpers ~5 m behind at 270 km/h.
-        const travel = (r: Driver) =>
-          r.v * (1 - Math.min(0.23, Math.abs(r.side) * 0.006));
-        const elapsed = state.time - prev.time;
-        const w =
-          p.contacts === a.contacts &&
-          elapsed > 0 &&
-          elapsed < 0.13 &&
-          Math.abs(p.d - a.d) < 11
-            ? 1 - clamp(age * 24, 0, 1)
-            : 0;
-        q.d =
-          p.d +
-          travel(p) * age +
-          clamp(a.d + travel(a) * elapsed - p.d, -0.6, 0.6) * w;
-        q.x = clamp(
-          p.x +
-            p.side * age +
-            clamp(a.x + a.side * elapsed - p.x, -0.25, 0.25) * w,
-          -8,
-          8,
-        );
-        q.roll = p.roll + (a.roll - p.roll) * w;
-        q.pitch = p.pitch + (a.pitch - p.pitch) * w;
       }
-    }
-    return q;
-  });
-  world.render({ ...state, drivers, bursts: pending }, dt, rear, age);
+      return q;
+    },
+  );
+  if (import.meta.env.VITE_TEST)
+    (window as any).race.trace?.push(
+      drivers.find((p: Driver) => p.id === room.sessionId).d,
+    );
+  world.render(
+    { ...state, ...local, drivers, bursts: pending },
+    dt,
+    rear,
+    local?.age ?? age,
+  );
   pending.length = 0;
   if (now - lastHUD > 48) {
     lastHUD = now;
     display(now);
-    sound(me(), state.drivers, state.time, input.gas, track.len);
+    sound(me(), state.drivers, state.time, track.len);
     $("#fps").textContent = opt.fps
       ? Math.round(
           1000 /
@@ -1010,18 +1081,23 @@ function frame(now: number) {
       : "";
   }
 }
-async function preview(i: number) {
+async function preview(
+  i: number,
+  carId = i,
+  distance?: number,
+  garage = false,
+) {
   const { view } = await import("./view");
   world?.dispose();
-  let t = circuit(i % 5),
-    p = racer("a", "Me", i, 0);
-  p.d = [35, 30, 1380, 300, 4090][i % 5];
+  let t = circuit(i % routes.length),
+    p = racer("a", "Me", carId, 0);
+  p.d = distance ?? [35, 30, 1380, 300, 4090, 10, 20, 20][i % routes.length];
   p.x = 0;
   let w = await view(t, [p], "a");
   main.style.display = "none";
   for (let i = 0; i < 4; i++) {
     await w.ready();
-    w.render({ drivers: [p], drops: [], patches: [] }, 0.033, false);
+    w.render({ garage, drivers: [p], drops: [], patches: [] }, 0.033, false);
   }
   (window as any).prevWorld?.dispose();
   (window as any).prevWorld = w;
@@ -1031,6 +1107,10 @@ if (import.meta.env.VITE_TEST)
     preview,
     frames,
     get: () => state,
+    current: () =>
+      room instanceof LocalRoom
+        ? room.sample(performance.now())?.drivers[0]
+        : me(),
     code: () => room?.roomId,
     connect: (n: string, c: number, k: string, b = 0) => {
       name = n;
@@ -1046,7 +1126,8 @@ if (import.meta.env.VITE_TEST)
 title();
 requestAnimationFrame(frame);
 async function checkServer() {
-  if (!import.meta.env.VITE_SERVER && location.hostname.endsWith(".vercel.app")) return false;
+  if (!import.meta.env.VITE_SERVER && location.hostname.endsWith(".vercel.app"))
+    return false;
   try {
     const r = await fetch(endpoint.replace(/^ws/, "http") + "/health", {
       cache: "no-store",

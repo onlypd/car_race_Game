@@ -8,7 +8,8 @@ import {
   move,
   racer,
 } from "../src/shared";
-import { Combat } from "../src/combat";
+import { Combat, targetFor } from "../src/combat";
+import { Simulation } from "../src/simulation";
 
 const t = circuit(0),
   dt = 1 / 60;
@@ -94,6 +95,7 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
     b = driver("b", 1, 0, 144),
     f = driver("far", 1, 0, 173);
   if (mode === "block") b.shield = 1;
+  if (mode === "miss") b.x = f.x = 8;
   if (mode === "wrap") {
     a.d = t.len - 20;
     b.d = 15;
@@ -108,7 +110,6 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
   c.step(ds, t.len, dt);
   assert.equal(b.stun, 0);
   assert.equal(c.bolts.length, 1);
-  if (mode === "miss") b.x = f.x = 4;
   for (let i = 0; i < 42; i++) c.step(ds, t.len, dt);
   assert.equal(c.bolts.length, 0);
   assert.equal(f.stun, 0);
@@ -135,3 +136,151 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
 console.log(
   "Contact, grip, projectiles, shield, throws, repair and cooldown passed",
 );
+
+{
+  // Test real world-space heading and displacement on a bend, not just
+  // monotonic progress along the spline.
+  const d = t.path.findIndex((_, i) => Math.abs(t.bend(i)) > 0.009);
+  const p = driver("straight", 0, 0, d, 40);
+  const a = t.pose(d);
+  for (let i = 0; i < 30; i++) move(p, drive, t, dt);
+  const b = t.pose(p.d, p.x);
+  const error = Math.abs(
+    (b.x - a.x) * Math.cos(a.h) - (b.z - a.z) * Math.sin(a.h),
+  );
+  assert(Math.abs(p.x) > 1 && p.contacts === 0);
+  assert(error < 0.02);
+  close(Math.sin(b.h + p.yaw - a.h), 0);
+  console.log("W on a bend, 0.5 s", { laneOffset: p.x, worldError: error });
+}
+{
+  for (let car = 0; car < cars.length; car++) {
+    const p = driver("weave", car, 0, 0, 0);
+    move(p, drive, t, dt);
+    assert(p.throttle > 0 && p.throttle < 0.2);
+    let n = 1;
+    while (p.v < 100 / 3.6 && n++ < 360) move(p, drive, t, dt);
+    assert(n < 360);
+    const start = p.d;
+    for (let j = 0; j < 10; j++) {
+      const turn = j % 2 ? 1 : -1;
+      for (let i = 0; i < 9; i++) {
+        const d = p.d,
+          v = p.v,
+          yaw = p.yaw;
+        move(p, { ...drive, turn }, t, dt);
+        assert(p.d > d && p.d - d < 1.2 && Math.abs(p.v - v) < 0.45);
+        assert(Math.abs(p.yaw - yaw) < 0.03);
+      }
+      assert(Math.sign(p.steer) === turn);
+    }
+    assert(p.contacts === 0);
+    if (car === 0 || car === 8)
+      console.log(
+        cars[car].name,
+        "0–100 km/h and 10 alternating W+A / W+D inputs",
+        { seconds: n / 60, progress: p.d - start },
+      );
+  }
+}
+{
+  const p = driver("ramp", 1, t.ramps[0].x, t.ramps[0].d - 3, 56);
+  let apex = 0;
+  for (let n = 0; n < 120; n++) {
+    move(p, drive, t, dt);
+    apex = Math.max(apex, p.lift);
+  }
+  assert(apex > 2.4 && p.jumps === 1 && !p.air && p.lift === 0);
+  console.log("Ramp takeoff and landing, apex in m", apex);
+}
+for (const dir of [-1, 1]) {
+  const a = driver("cast"),
+    b = driver("moving", 1, 3, a.d + dir * 42),
+    far = driver("distant", 1, 0, a.d + dir * 56, 0);
+  const ds = [a, b, far];
+  const c = new Combat();
+  b.side = 7;
+  a.slots = [2, 2];
+  assert.equal(targetFor(a, ds, t.len, dir), b);
+  assert.equal(targetFor(a, ds, t.len, -dir), undefined);
+  c.use(a, 0, dir < 0);
+  for (let i = 0; i < 23; i++) {
+    c.step(ds, t.len, dt);
+    b.x += b.side * dt;
+    b.d += b.v * dt;
+    a.d += a.v * dt;
+  }
+  assert.equal(a.hits, 1);
+  assert(b.stun > 0 && far.stun === 0);
+  a.cd = 0;
+  far.d = a.d + dir * 56;
+  c.use(a, 1, dir < 0);
+  for (let i = 0; i < 23; i++) c.step([a, far], t.len, dt);
+  assert.equal(far.stun, 0);
+  assert.equal(a.event, "Pulse missed");
+}
+{
+  const a = driver("caster", 1, 1, t.len - 10),
+    b = driver("victim", 1, 1, 10),
+    late = driver("late", 1, -6, 10);
+  const c = new Combat();
+  a.slots = [6, -1];
+  c.use(a, 0);
+  close(c.storms[0].d, a.d + 20);
+  const advance = (n: number) => {
+    while (n--) c.step([a, b, late], t.len, dt);
+  };
+  advance(33);
+  assert.equal(b.slow, 0);
+  advance(1);
+  close(b.slow, 2);
+  assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
+  assert(b.v < 30 && a.hits === 1);
+  advance(120);
+  close(b.slow, 0);
+  late.x = 1;
+  advance(1);
+  close(late.slow, 2);
+  assert.equal(a.hits, 2);
+  advance(120);
+  assert.equal(c.storms.length, 0);
+  assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
+}
+{
+  const game = new Simulation({ track: 0, laps: 1 });
+  const p = driver("p", 0, -4, 100, 0),
+    leader = driver("leader", 0, -4, 124, 0);
+  game.phase = "race";
+  game.drivers = [p, leader];
+  game.drops = t.drops.map(() => 0);
+  game.tick(dt);
+  close(game.drops[0], 0.7);
+  p.d = 105;
+  for (let i = 0; i < 41; i++) game.tick(dt);
+  assert(game.drops[0] > 0);
+  game.tick(dt);
+  close(game.drops[0], 0);
+  p.slots = [5, -1];
+  p.draft = 0;
+  game.commands.use({ sessionId: p.id }, { slot: 0 });
+  assert.equal(p.charge, 10);
+  for (let i = 0; i < 47; i++) game.tick(dt);
+  assert.equal(p.tow, 0);
+  game.tick(dt);
+  close(p.tow, 3.4);
+  close(p.boost, 3.4);
+  assert.equal(p.charge, 0);
+}
+console.log(
+  "Pulse tracking, range, three strikes, 2 s slow, pickup respawn and Slingshot passed",
+);
+{
+  const p = driver("rail", 1, 7.99, 100, 45);
+  p.yaw = 0.13;
+  for (let i = 0; i < 90; i++) move(p, drive, t, dt);
+  const afterScrape = p.v;
+  assert(p.x > 7.9 && afterScrape < 40);
+  for (let i = 0; i < 25; i++) move(p, { ...drive, turn: -1 }, t, dt);
+  assert(p.x < 6 && p.v > afterScrape);
+  console.log("Barrier drag and steering recovery passed");
+}

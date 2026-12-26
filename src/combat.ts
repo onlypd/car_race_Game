@@ -7,6 +7,9 @@ export type Bolt = {
   speed: number;
   owner: string;
   ttl: number;
+  direction: number;
+  target?: string;
+  eligible?: string[];
 };
 export type Patch = {
   x: number;
@@ -19,21 +22,68 @@ export type Patch = {
 export type Burst = {
   x: number;
   d: number;
-  kind: "hit" | "block" | "fire" | "slick" | "repair" | "launch" | "collect";
+  kind:
+    | "strike"
+    | "hit"
+    | "block"
+    | "fire"
+    | "slick"
+    | "repair"
+    | "launch"
+    | "collect";
   color: number;
 };
 export function say(p: Driver, event: string) {
   p.event = event;
   p.seq++;
 }
+export type Storm = {
+  d: number;
+  x: number;
+  owner: string;
+  age: number;
+  strikes: number;
+  affected: string[];
+};
+export const pulseRange = 55;
+export const lightningTiming = { interval: 0.28, count: 3, field: 4 };
+export function targetFor(
+  p: Driver,
+  drivers: Driver[],
+  length: number,
+  dir: number,
+) {
+  let best: Driver | undefined,
+    score = Infinity;
+  for (const q of drivers) {
+    const d = gapOnTrack(q.d - p.d, length) * dir;
+    if (
+      q.id === p.id ||
+      q.finish ||
+      !q.online ||
+      d <= 0 ||
+      d > pulseRange ||
+      q.lift > 1.5
+    )
+      continue;
+    const dx = Math.abs(q.x - p.x);
+    if (dx > Math.min(7, 1.65 + d * 0.15)) continue;
+    if (dx * 4 + d < score) {
+      best = q;
+      score = dx * 4 + d;
+    }
+  }
+  return best;
+}
 export class Combat {
+  storms: Storm[] = [];
   bolts: Bolt[] = [];
   patches: Patch[] = [];
   bursts: Burst[] = [];
   emit(p: { x: number; d: number }, kind: Burst["kind"], color: number) {
     this.bursts.push({ x: p.x, d: p.d, kind, color });
   }
-  use(p: Driver, i: number) {
+  use(p: Driver, i: number, backward = false) {
     const n = p.slots[i];
     if (n < 0 || p.cd) return;
     p.slots[i] = -1;
@@ -53,11 +103,12 @@ export class Combat {
       case 2:
         this.bolts.push({
           x: p.x,
-          d: p.d + 2,
+          d: p.d + (backward ? -2 : 2),
+          direction: backward ? -1 : 1,
           side: clamp(p.side * 0.38, -6, 6),
-          speed: Math.max(0, p.v) + 165,
+          speed: p.v + (backward ? -160 : 160),
           owner: p.id,
-          ttl: 110 / 165,
+          ttl: pulseRange / 160,
         });
         this.emit(p, "fire", n);
         break;
@@ -73,7 +124,14 @@ export class Combat {
         });
         break;
       case 4:
-        p.stun = p.slip = p.hit = p.slide = p.rollRate = p.pitchRate = 0;
+        p.slow =
+          p.stun =
+          p.slip =
+          p.hit =
+          p.slide =
+          p.rollRate =
+          p.pitchRate =
+            0;
         p.side *= 0.25;
         p.v = Math.max(p.v, 48);
         p.heal = 1;
@@ -81,21 +139,102 @@ export class Combat {
         break;
       case 5:
         p.charge = 10;
+        break;
+      case 6:
+        this.storms.push({
+          x: p.x,
+          d: p.d + 20,
+          owner: p.id,
+          age: 0,
+          strikes: 0,
+          affected: [],
+        });
+        break;
     }
   }
   step(drivers: Driver[], length: number, dt: number) {
+    for (const p of drivers) p.slow = p.slow <= dt + 1e-8 ? 0 : p.slow - dt;
+    this.storms = this.storms.filter((a) => {
+      a.age += dt;
+      while (
+        a.strikes < lightningTiming.count &&
+        a.age >= a.strikes * lightningTiming.interval
+      ) {
+        this.emit(a, "strike", 6);
+        a.strikes++;
+      }
+      if (
+        a.age >=
+        lightningTiming.field +
+          (lightningTiming.count - 1) * lightningTiming.interval
+      )
+        return false;
+      if (a.strikes === lightningTiming.count)
+        for (const q of drivers) {
+          if (
+            !q.online ||
+            q.finish ||
+            a.affected.includes(q.id) ||
+            q.lift > 1.25
+          )
+            continue;
+          if (Math.hypot(q.x - a.x, gapOnTrack(q.d - a.d, length)) > 3.4)
+            continue;
+          a.affected.push(q.id);
+          q.slow = 2;
+          q.v *= 0.62;
+          say(q, "Electrified");
+          this.emit(q, "hit", 6);
+          const owner = drivers.find((p) => p.id === a.owner);
+          if (owner && owner !== q) {
+            owner.hits++;
+            say(owner, "Shocked " + q.name);
+          }
+        }
+      return true;
+    });
     this.bolts = this.bolts.filter((b) => {
       const owner = drivers.find((p) => p.id === b.owner)!;
       const step = Math.min(dt, b.ttl);
-      const travel = step * b.speed;
+      if (!b.eligible) {
+        // Restrict both homing and interception to cars in launch range.
+        // Forward shots inherit speed, so TTL alone would let a fast car
+        // hit a stationary rival well beyond the indicated range.
+        b.eligible = drivers
+          .filter((q) => {
+            const d = gapOnTrack(q.d - owner.d, length) * b.direction;
+            return q.online && !q.finish && d > 0 && d <= pulseRange;
+          })
+          .map((q) => q.id);
+        b.target = targetFor(owner, drivers, length, b.direction)?.id;
+      }
+      const target = drivers.find(
+        (q) => q.id === b.target && q.online && !q.finish,
+      );
+      if (target) {
+        const distance = gapOnTrack(target.d - b.d, length) * b.direction;
+        const eta = clamp(
+          distance / Math.max(50, Math.abs(b.speed - target.v)),
+          step,
+          0.36,
+        );
+        b.side = clamp((target.x - b.x) / eta + target.side, -36, 36);
+      }
+      const travel = step * b.speed * b.direction;
       let victim: Driver | undefined,
         nearest = Infinity;
       // Sweep the bolt over this tick and resolve only the first bumper.
       for (const q of drivers) {
-        if (!q.online || q.finish || q === owner) continue;
-        const gap = gapOnTrack(q.d - b.d, length);
-        if (gap < -2 || gap > travel + 2 || gap >= nearest) continue;
-        if (Math.abs(q.x - b.x - b.side * clamp(gap / b.speed, 0, step)) > 1.65)
+        if (!q.online || q.finish || q === owner || !b.eligible.includes(q.id))
+          continue;
+        const gap = gapOnTrack(q.d - b.d, length) * b.direction;
+        if (q.lift > 1.5 || gap < -2 || gap > travel + 2 || gap >= nearest)
+          continue;
+        if (
+          Math.abs(
+            q.x - b.x - b.side * clamp(gap / Math.abs(b.speed), 0, step),
+          ) > 1.65
+        )
           continue;
         victim = q;
         nearest = gap;
@@ -119,7 +258,7 @@ export class Combat {
         }
         return false;
       }
-      b.d += travel;
+      b.d += travel * b.direction;
       b.x += b.side * step;
       b.ttl -= dt;
       if (b.ttl > 0 && Math.abs(b.x) < 9) return true;
@@ -140,6 +279,7 @@ export class Combat {
           !p.online ||
           p.finish ||
           p.id === a.owner ||
+          p.lift > 1 ||
           Math.abs(p.x - a.x) >= 2.3 ||
           Math.abs(gapOnTrack(p.d - a.d, length)) >= 3
         )

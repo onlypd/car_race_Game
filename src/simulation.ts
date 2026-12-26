@@ -1,6 +1,8 @@
 import { Combat, say } from "./combat";
 import {
   blank,
+  cars,
+  routes,
   collide,
   gapOnTrack,
   circuit,
@@ -34,7 +36,7 @@ export class Simulation {
   readonly commands: Record<string, (c: Player, i?: any) => void> =
     Object.create(null);
   constructor(o: any) {
-    this.track = circuit(integer(o.track, 4));
+    this.track = circuit(integer(o.track, routes.length - 1));
     this.laps = integer(o.laps, 10, 1);
     this.bots = integer(o.bots, 7);
     this.onMessage("ready", (c) => {
@@ -68,7 +70,7 @@ export class Simulation {
           racer(
             "bot" + i,
             ["Aya", "Knox", "Mako", "Rex", "Sol", "Echo", "Pax"][i],
-            (i + 1) % 8,
+            (i + 1 + this.track.id) % cars.length,
             this.drivers.length,
             true,
           ),
@@ -94,10 +96,11 @@ export class Simulation {
         drift: !!i.drift,
       });
     });
-    this.onMessage("use", (c, i) => {
+    this.onMessage("use", (c, command) => {
+      const i = command?.slot ?? command;
       let p = this.get(c);
       if (p && this.phase === "race" && !p.finish && (i === 0 || i === 1))
-        this.combat.use(p, i);
+        this.combat.use(p, i, command?.backward === true);
     });
     this.onMessage("reset", (c) => {
       let p = this.get(c);
@@ -113,7 +116,19 @@ export class Simulation {
           p.slide =
           p.hit =
             0;
-        p.stun = p.slip = p.boost = p.tow = 0;
+        p.slow =
+          p.yaw =
+          p.travel =
+          p.throttle =
+          p.steer =
+          p.vy =
+          p.lift =
+          p.stun =
+          p.slip =
+          p.boost =
+          p.tow =
+            0;
+        p.air = false;
         p.reset = 2;
       }
     });
@@ -137,6 +152,7 @@ export class Simulation {
         time: this.time,
         drivers: this.drivers,
         drops: this.drops,
+        storms: this.combat.storms,
         patches: this.combat.patches,
         bolts: this.combat.bolts,
         bursts: this.combat.bursts.splice(0),
@@ -156,7 +172,7 @@ export class Simulation {
         String(o.name || "Driver")
           .replace(/[^a-zA-Z0-9 _-]/g, "")
           .slice(0, 14) || "Driver",
-        integer(o.car, 7),
+        integer(o.car, cars.length - 1),
         this.drivers.length,
       ),
     );
@@ -174,7 +190,7 @@ export class Simulation {
     const t = this.track;
     this.combat.step(this.drivers, t.len, dt);
     for (let i = 0; i < this.drops.length; i++)
-      this.drops[i] = Math.max(0, this.drops[i] - dt);
+      this.drops[i] = this.drops[i] <= dt + 1e-8 ? 0 : this.drops[i] - dt;
     for (const p of this.drivers) {
       if (p.finish || !p.online) continue;
       for (const key of [
@@ -223,7 +239,7 @@ export class Simulation {
     for (const p of this.drivers) {
       if (p.finish || !p.online) continue;
       let slot = p.slots.indexOf(-1);
-      if (slot >= 0)
+      if (slot >= 0 && p.lift < 2.5)
         t.drops.some((a, i) => {
           if (
             !this.drops[i] &&
@@ -231,7 +247,7 @@ export class Simulation {
             Math.abs(p.x - a.x) < 1.85
           ) {
             p.slots[slot] = a.item;
-            this.drops[i] = 4;
+            this.drops[i] = 0.7;
             this.combat.emit(p, "collect", a.item);
             say(p, "+ " + items[a.item]);
             return true;
@@ -265,6 +281,28 @@ export class LocalRoom {
   connection = { isOpen: true };
   private game: Simulation;
   private timer: number;
+  private last = performance.now();
+  private remainder = 0;
+  // Render from the local fixed-step simulation between HUD snapshots.
+  sample(now: number) {
+    this.advanceTo(now);
+    if (this.game.phase !== "race") return null;
+    const {
+      drivers,
+      drops,
+      combat: { bolts, patches, storms },
+    } = this.game;
+    return { drivers, drops, bolts, patches, storms, age: this.remainder };
+  }
+  private advanceTo(now: number) {
+    if (now <= this.last) return;
+    this.remainder += Math.min(0.25, (now - this.last) * 0.001);
+    this.last = now;
+    while (this.remainder >= 1 / 60) {
+      this.game.tick(1 / 60);
+      this.remainder -= 1 / 60;
+    }
+  }
   constructor(
     opts: {
       name: string;
@@ -278,11 +316,13 @@ export class LocalRoom {
     this.game = new Simulation(opts);
     this.game.onJoin(this, opts);
     this.timer = window.setInterval(() => {
-      const snap = this.game.advance();
+      this.advanceTo(performance.now());
+      const snap = this.game.advance(0);
       if (snap) receive(structuredClone(snap));
     }, 1000 / 30);
   }
   send(key: string, data?: unknown) {
+    this.advanceTo(performance.now());
     this.game.commands[key]?.(this, data);
   }
   leave() {

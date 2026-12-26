@@ -1,3 +1,5 @@
+import { roadside, wildlife, marque, jumps } from "./scenery";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { effects } from "./effects";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -25,7 +27,7 @@ import {
   Matrix,
   DynamicTexture,
 } from "./babylon";
-import { Track, cars, gapOnTrack, Driver, clamp } from "./shared";
+import { jump, Track, cars, gapOnTrack, Driver, clamp } from "./shared";
 const col = (s: string) => C.FromHexString(s);
 let engine: Engine;
 export async function view(t: Track, drivers: Driver[], id: string) {
@@ -40,7 +42,20 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   cam.minZ = 0.32;
   cam.maxZ = 2800;
   cam.fov = 0.87;
-  const sky = new Texture("/sky" + t.id + ".webp", s, false, false);
+  const mirror = new FreeCamera("rear", V.Zero(), s);
+  mirror.layerMask = 2;
+  mirror.minZ = 0.28;
+  mirror.maxZ = 1800;
+  mirror.fov = 0.43;
+  mirror.viewport = new Viewport(0.34, 0.86, 0.32, 0.12);
+  const ice = t.id === 6,
+    fire = t.id === 7;
+  const sky = new Texture(
+    "/sky" + (t.id === 5 ? 0 : t.id) + ".webp",
+    s,
+    false,
+    false,
+  );
   const env = sky.clone()!;
   env.coordinatesMode = Texture.FIXED_EQUIRECTANGULAR_MODE;
   s.environmentTexture = env;
@@ -124,13 +139,15 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     mesh.material = m;
     mesh.freezeWorldMatrix();
   }
-  const road = mat("#777787");
+  const road = mat(ice ? "#a4caff" : fire ? "#634851" : "#777787");
+  if (ice) road.emissiveColor = col("#153852");
+  jumps(s, t, mat);
   road.diffuseTexture = new Texture("/road.webp", s);
   road.specularColor = col("#504356");
   road.specularPower = 26;
   strip(-10, 10, 0, 0, road);
   const white = mat("#e4e5ef", 0.25),
-    orange = mat("#ff471e", 0.45),
+    orange = mat(ice ? "#48dafa" : "#ff471e", fire ? 1.55 : 0.45),
     steel = mat("#343542"),
     wall = mat("#97929a");
   for (let side of [-1, 1]) {
@@ -144,24 +161,51 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     strip(side * 3.05, side * 3.18, 0.03, 0.03, white, 4, 7);
   }
   const water = M.CreateGround("sea", { width: 5000, height: 5000 }, s);
-  water.material = mat("#3c697a");
+  water.material = mat(
+    ice ? "#95c4ff" : fire ? "#d4310d" : "#3c697a",
+    fire ? 1 : 0,
+  );
   const night = t.id === 1 || t.id === 4;
-  const mist = ["#ffccac", "#475580", "#ffb982", "#bbccdf", "#a895ac"][t.id];
+  const mist = [
+    "#ffccac",
+    "#475580",
+    "#ffb982",
+    "#bbccdf",
+    "#a895ac",
+    "#ffcf9f",
+    "#93b7dd",
+    "#ce5036",
+  ][t.id];
   s.fogColor = col(mist);
   s.fogStart = 85;
-  s.fogEnd = [730, 410, 590, 420, 430][t.id];
+  s.fogEnd = [730, 410, 590, 420, 430, 420, 455, 365][t.id];
   sun.diffuse = col(
-    ["#ffb985", "#8497ee", "#ffca93", "#e6f2ff", "#e09fff"][t.id],
+    [
+      "#ffb985",
+      "#8497ee",
+      "#ffca93",
+      "#e6f2ff",
+      "#e09fff",
+      "#ffd2a5",
+      "#b3deff",
+      "#ff8053",
+    ][t.id],
   );
   sun.intensity = night ? 0.66 : 1.28;
   hemi.intensity = night ? 0.52 : 0.84;
-  const neon = mat(night ? "#53eaff" : "#ffd986", 1.8);
+  const neon = mat(
+    night || ice ? "#53eaff" : fire ? "#ff641a" : "#ffd986",
+    1.8,
+  );
   const packs = [
     ["ship-ocean-liner", "tree_palmDetailedTall", "building-d", "building-k"],
     ["cargo-pile-a", "building-d", "ship-ocean-liner"],
     ["rock_largeA", "cactus_tall"],
     ["tree_pineTallA_detailed", "rock_largeA"],
     ["building-a", "building-k", "building-d"],
+    ["building-d", "building-k", "building-a", "tree_palmDetailedTall"],
+    ["rock_largeA", "tree_pineTallA_detailed"],
+    ["rock_largeA"],
   ];
   const shapes = new Map<string, Matrix[]>();
   let seed = t.id + 27;
@@ -234,6 +278,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     "MESA   /   701",
     "PINECREST   DAM",
     "CENTRAL   STATION",
+    "MUMBAI  /  400001",
+    "GLACIER   CROWN",
+    "INFERNO   RIFT",
   ];
   sign("A P E X    / /    R I O T", 0, 0, 6.3, 20, 2.3);
   sign(labels[t.id], 112, -14, 5, 11, 1.45);
@@ -352,6 +399,52 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         block("wall", d, 0, -52, 19, 104, 14);
         if (d % 72 === 0) block("wall", d, 13, 1, 6, 12, 10);
       }
+    } else if (t.id === 5) {
+      for (const h of [-1, 1]) {
+        if (d % 36 === 0)
+          place(
+            ["building-d", "building-k", "building-a"][Math.floor(rnd() * 3)],
+            d,
+            h * (35 + rnd() * 7),
+            -2,
+            22,
+            18 + rnd() * 62,
+            24,
+          );
+        if (d % 72 === 0)
+          place("building-k", d + 15, h * 84, -6, 28, 60 + rnd() * 83, 31);
+        if (d % 36 === 24 && d > 60)
+          place("tree_palmDetailedTall", d, h * 17, -1, 9 + rnd() * 6);
+      }
+    } else if (ice || fire) {
+      for (const h of [-1, 1]) {
+        const scale = 4 + rnd() * 9;
+        place(
+          "rock_largeA",
+          d,
+          h * (26 + scale),
+          -3,
+          scale,
+          scale * 2.2,
+          scale,
+          rnd() * 3,
+        );
+        if (ice && rnd() < 0.5)
+          place("tree_pineTallA_detailed", d, h * 20, -1, 8 + 12 * rnd());
+        if (d % 48 === 0)
+          for (let k = 0; k < 3; k++) {
+            const w = 1 + rnd() * 3;
+            place(
+              "spire",
+              d + k * 2,
+              h * (18 + rnd() * 6),
+              1 + w * 1.3,
+              w,
+              w * (2.6 + rnd() * 3),
+              w,
+            );
+          }
+      }
     } else {
       if (u > 0.302 && u < 0.379) block("steel", d, 0, 8, 34, 2, 14);
       for (let h of [-1, 1])
@@ -372,7 +465,16 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     }
   }
   const ground = mat(
-    ["#61626c", "#3e4156", "#bb7048", "#46593d", "#333346"][t.id],
+    [
+      "#61626c",
+      "#3e4156",
+      "#bb7048",
+      "#46593d",
+      "#333346",
+      "#826d66",
+      "#c4e0ff",
+      "#351827",
+    ][t.id],
   );
   if (t.id === 0) {
     strip(-130, -9, -1, -0.3, ground, 4, 0, 0, 600);
@@ -397,10 +499,38 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       block("light", (t.len * i) / 20, h * 9.08, 2, 0.17, 3, 0.18);
   const sectors: { m: Mesh; list: Matrix[]; buffer: Float32Array }[] = [];
   function instances(m: Mesh, list: Matrix[]) {
+    // The small mirror needs walls, rivals, pickups and the roadway.
+    // Keep the dense scenery and crowds out of its render pass.
+    m.layerMask = 1;
     sectors.push({ m, list, buffer: new Float32Array(list.length * 16) });
     m.alwaysSelectAsActiveMesh = true;
   }
+  const { palette, panels } = roadside(s, t, place, mat, rnd);
+  const animate = wildlife(s, t, mat);
+  if (ice || fire) {
+    const crystal = M.CreateCylinder(
+      "spire",
+      { diameterTop: 0.025, diameterBottom: 1, height: 1, tessellation: 5 },
+      s,
+    );
+    crystal.material = mat(ice ? "#4bd2ff" : "#ec350d", ice ? 0.5 : 0.81);
+    instances(crystal, shapes.get("spire")!);
+    if (fire)
+      for (const h of [-1, 1]) {
+        strip(9.56 * h, 16 * h, -0.82, -0.82, orange);
+        strip(10 * h, 10.48 * h, -0.8, -0.8, neon, 3, 2);
+      }
+  }
+  for (const [key, m] of Object.entries(panels)) {
+    const list = shapes.get(key);
+    if (list) {
+      const plane = M.CreatePlane(key, { size: 1 }, s);
+      plane.material = m;
+      instances(plane, list);
+    }
+  }
   for (let [name, m] of Object.entries({
+    ...palette,
     steel,
     orange,
     wall,
@@ -431,6 +561,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           m.environmentIntensity = 0.35;
           if (t.id === 2 && key === "rock_largeA")
             m.albedoColor = col("#b6552c");
+          if (key === "rock_largeA" && (ice || fire))
+            m.albedoColor = col(ice ? "#6faccf" : "#321323");
           if (night) m.emissiveColor = new C(0.021, 0.028, 0.06);
         }
         let offset = child
@@ -488,12 +620,16 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       const body = new TransformNode("suspension", s);
       body.parent = root;
       model.meshes[0].parent = body;
+      if (p.car >= 8) marque(s, p.car, body, mat);
       // Place the local plate against the bumper of the selected GLB.
       if (p.id === id) {
         const plate = M.CreatePlane(
           "plate",
           {
-            width: [0.5, 0.6, 0.78, 0.55, 0.61, 0.6, 0.55, 0.55][p.car],
+            width: [
+              0.5, 0.6, 0.78, 0.55, 0.61, 0.6, 0.55, 0.55, 0.51, 0.48, 0.48,
+              0.47,
+            ][p.car],
             height: 0.19,
           },
           s,
@@ -501,8 +637,14 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         plate.parent = body;
         plate.position.set(
           0,
-          [0.575, 0.605, 0.55, 0.536, 0.61, 0.71, 0.55, 0.58][p.car],
-          -[2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15][p.car],
+          [
+            0.575, 0.605, 0.55, 0.536, 0.61, 0.71, 0.55, 0.58, 0.884, 0.435,
+            0.47, 0.437,
+          ][p.car],
+          -[
+            2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15, 1.779, 2.234,
+            2.234, 2.234,
+          ][p.car],
         );
         plate.material = plateMaterial;
       }
@@ -568,8 +710,12 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   );
   let lastCull = -999,
     ready = false,
-    follow = 0;
-  const lights = new GlowLayer("bloom", s, { mainTextureRatio: 0.4 });
+    follow = 0,
+    shock = 0;
+  const lights = new GlowLayer("bloom", s, {
+    mainTextureRatio: 0.4,
+    camera: cam,
+  });
   lights.intensity = 0.33;
   lights.isEnabled = opt.bloom;
   Effect.ShadersStore["rushFragmentShader"] =
@@ -578,7 +724,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     blur: PostProcess | undefined;
   const reflect = sky.clone()!;
   reflect.coordinatesMode = Texture.FIXED_EQUIRECTANGULAR_MODE;
-  reflect.level = night ? 0.19 : 0.075;
+  reflect.level = ice ? 0.32 : night ? 0.19 : 0.075;
   const paint = s.materials.filter(
     (m) => m instanceof PBRMaterial,
   ) as PBRMaterial[];
@@ -653,40 +799,72 @@ export async function view(t: Track, drivers: Driver[], id: string) {
               Math.abs(gapOnTrack(me.d - p.d, t.len)) < 225),
         );
         if (!root.isEnabled()) return;
-        let pos = xyz(p.d, p.x);
+        let pos = xyz(p.d, p.x, p.lift);
         root.position = pos;
         let h = t.pose(p.d).h;
         root.rotation.set(
           -Math.atan2(xyz(p.d + 2).y - xyz(p.d - 2).y, 4),
-          h +
-            clamp(
-              p.side * (p.drifting ? 0.031 : p.slide || p.slip ? 0.025 : 0.012),
-              -0.48,
-              0.48,
-            ),
+          h + p.yaw,
           0,
         );
-        body.rotation.set(p.pitch, 0, p.roll);
+        body.rotation.set(
+          p.pitch +
+            (p.air ? -p.vy * 0.012 : p.lift ? -Math.atan(jump.slope) : 0),
+          0,
+          p.roll,
+        );
         body.position.y = Math.max(0, Math.abs(p.roll) - 0.055) * 0.65;
         for (let m of brakes)
           m.emissiveColor.set(p.braking ? 6 : 1, 0.01, 0.01);
         for (let w of wheels) {
           w.rotationQuaternion = null;
           w.rotation.x = p.d * 3;
+          if (p.car >= 8 && w.position.z > 0) w.rotation.y = 0.34 * p.steer;
         }
       });
       drawEffects(state, me, dt, age);
-      if (!ready) follow = me.x;
-      follow += (me.x - follow) * (1 - Math.exp(-dt * 10));
+      const tall = me.car === 8,
+        center = xyz(me.d, me.x, me.lift * 0.8);
+      // Track velocity through a drift. Hold a fixed chase distance in world
+      // space so a steering reversal cannot pull the player toward the lens.
+      const heading = t.pose(me.d).h + me.travel * 0.72 + me.yaw * 0.28;
+      if (!ready) follow = heading;
+      follow +=
+        Math.atan2(Math.sin(heading - follow), Math.cos(heading - follow)) *
+        (1 - Math.exp(-dt * 8));
       const sign = rear ? -1 : 1,
-        p = xyz(
-          me.d - sign * 7.04,
-          follow * 0.65 + me.x * 0.35,
-          2.3 + Math.min(0.2, Math.abs(me.side) * 0.018),
-        );
+        dir = new V(Math.sin(follow), 0, Math.cos(follow));
+      const distance = tall ? 8.1 : 7.04;
+      const p = center.subtract(dir.scale(sign * distance));
+      // Stop the chase camera clipping through the barrier when the rear
+      // swings out under counter-steer.
+      const tangent = t.pose(me.d).h;
+      const x = me.x - sign * distance * Math.sin(follow - tangent);
+      if (Math.abs(x) > 8.5) {
+        const dx = clamp(x, -8.5, 8.5) - me.x;
+        const dz = -sign * Math.sqrt(Math.max(0, distance ** 2 - dx ** 2));
+        p.x = center.x + dx * Math.cos(tangent) + dz * Math.sin(tangent);
+        p.z = center.z - dx * Math.sin(tangent) + dz * Math.cos(tangent);
+      }
+      p.y = xyz(me.d - sign * 7).y + me.lift * 0.8 + (tall ? 3.15 : 2.46);
       cam.position = p;
-      const target = xyz(me.d + sign * 17, me.x * 0.78, 0.42);
+      const target = center.add(dir.scale(sign * 17));
+      target.y = xyz(me.d + sign * 17).y + me.lift * 0.45 + (tall ? 0.93 : 0.5);
       cam.setTarget(target);
+      if (state.phase) {
+        if (!s.activeCameras?.length) s.activeCameras = [cam, mirror];
+        mirror.position = xyz(me.d - 2.8, me.x, 1.61 + me.lift);
+        mirror.setTarget(xyz(me.d - 22, me.x, 0.86 + me.lift * 0.25));
+      }
+      for (const b of state.bursts || []) {
+        if (b.kind === "strike")
+          shock = Math.max(
+            shock,
+            1 - Math.abs(gapOnTrack(b.d - me.d, t.len)) / 85,
+          );
+      }
+      shock = Math.max(0, shock - dt * 4.5);
+      animate(me.d, performance.now() * 0.001);
       cam.fov +=
         (0.82 + me.v * 0.0014 + (me.boost ? 0.09 : 0) - cam.fov) *
         Math.min(1, dt * 6);
@@ -697,6 +875,15 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         cam.rotation.z =
           me.roll * 0.15 + Math.cos(performance.now() * 0.071) * force * 0.025;
       } else cam.rotation.z = 0;
+      if (opt.shake && shock) {
+        cam.position.y += 0.11 * shock * Math.sin(performance.now() * 0.098);
+        cam.rotation.z += 0.013 * shock * Math.cos(performance.now() * 0.068);
+      }
+      if (state.garage) {
+        cam.position = xyz(me.d - 4.7, me.x + 3.7, tall ? 2.3 : 1.88);
+        cam.setTarget(xyz(me.d, me.x, tall ? 1 : 0.67));
+        cam.fov = 0.63;
+      }
       if (Math.abs(me.d - lastCull) > 48) {
         lastCull = me.d;
         for (const { m, list, buffer } of sectors) {
