@@ -30,8 +30,37 @@ const $ = (s: string) => document.querySelector(s) as HTMLElement,
   main = $("main"),
   hud = $("aside"),
   overlay = $("section");
-const endpoint =
-  import.meta.env.VITE_SERVER || location.origin.replace(/^http/, "ws");
+function resolveEndpoint(raw?: string) {
+  const trimmed = (raw || "").trim();
+  const fallback = location.origin.replace(/^http/, "ws").replace(/\/+$/, "");
+  if (!trimmed) return fallback;
+  const hasScheme = /^(https?|wss?):\/\//i.test(trimmed);
+  const localHost = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(trimmed);
+  const candidate = hasScheme
+    ? trimmed
+    : `${localHost ? "ws" : "wss"}://${trimmed}`;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol === "http:") url.protocol = "ws:";
+    else if (url.protocol === "https:") url.protocol = "wss:";
+    if (
+      location.protocol === "https:" &&
+      url.protocol === "ws:" &&
+      url.hostname !== "localhost" &&
+      url.hostname !== "127.0.0.1"
+    ) {
+      url.protocol = "wss:";
+    }
+    url.pathname = url.pathname.replace(/\/+$/, "");
+    return url.toString().replace(/\/+$/, "");
+  } catch (err) {
+    console.error("[multiplayer] Invalid VITE_SERVER URL:", raw, err);
+    return fallback;
+  }
+}
+const rawServerEnv = (import.meta.env.VITE_SERVER || "").trim();
+const endpoint = resolveEndpoint(rawServerEnv);
+const httpEndpoint = endpoint.replace(/^ws/, "http");
 const client = new Client(endpoint);
 import { LocalRoom } from "./simulation";
 let room: Room | LocalRoom,
@@ -56,7 +85,9 @@ let input = blank(),
   loading = false,
   dialog = "",
   leaving = false,
-  online = false;
+  online = false,
+  lastCode = "",
+  connectToken = 0;
 const keys = new Set<string>(),
   modes = [
     "Bot race",
@@ -255,22 +286,40 @@ function codeEntry() {
   $("#code").focus();
 }
 async function join(code = "") {
-  page = "wait";
-  show("<h2>Connecting…</h2>");
+  lastCode = code;
+  const token = ++connectToken;
   const opts = { car, name, track: course, laps, bots, quick: mode === "4" };
   if (mode === "0" || mode === "1") {
+    page = "wait";
+    show("<h2>Connecting…</h2>");
     room = new LocalRoom(opts, snapshot);
     return;
   }
-  if (!online && !(await checkServer())) {
-    page = "error";
-    shell(
-      "Multiplayer offline",
-      "<p>This site needs a running multiplayer server. Bot race and solo practice are available now.</p><br>" +
-        go("Bot race", "mode0") +
-        button("Solo practice", "mode1"),
-    );
-    return;
+  page = "connecting";
+  shell(
+    "Connecting…",
+    '<div class="panel"><p>Connecting to multiplayer server…</p></div><div class="line">' +
+      button("Cancel", "back", "arrow-left") +
+      "</div>",
+  );
+  if (!online) {
+    const res = await waitForServer(token);
+    if (token !== connectToken) return;
+    if (!res.ok) {
+      page = "error";
+      shell(
+        "Multiplayer offline",
+        "<p>" +
+          (res.fatal
+            ? "This site needs a running multiplayer server. Bot race and solo practice are available now."
+            : "The multiplayer server did not respond within 90 seconds. It may still be starting up.") +
+          "</p><br>" +
+          button("Retry", "retry", "refresh-cw", "primary") +
+          go("Bot race", "mode0") +
+          button("Solo practice", "mode1"),
+      );
+      return;
+    }
   }
   try {
     const r = code
@@ -278,20 +327,44 @@ async function join(code = "") {
       : opts.quick
         ? await client.joinOrCreate("grid", opts)
         : await client.create("grid", opts);
+    if (token !== connectToken) {
+      r.leave().catch(() => {});
+      return;
+    }
     bind(r);
-  } catch {
+  } catch (err) {
+    if (token !== connectToken) return;
+    console.error("[multiplayer] Matchmaking failed:", {
+      endpoint,
+      code: code || "(new/quick)",
+      error: err,
+    });
+    online = false;
     page = "error";
     shell(
       "Room unavailable",
-      "<p>Check the server and room code. Races lock once the grid forms.</p>",
+      "<p>Check the server and room code. Races lock once the grid forms.</p><br>" +
+        button("Retry", "retry", "refresh-cw", "primary") +
+        go("Bot race", "mode0"),
     );
   }
 }
 function bind(r: Room) {
   room = r;
   r.onMessage("snap", snapshot);
+  r.onError((code, message) => {
+    console.error("[multiplayer] Room error:", {
+      roomId: r.roomId,
+      code,
+      message,
+    });
+  });
   r.onLeave(async (code) => {
     if (leaving) return;
+    console.warn("[multiplayer] Disconnected from room:", {
+      roomId: r.roomId,
+      code,
+    });
     if (state) $("#fps").textContent = "Reconnecting…";
     for (let i = 0; i < 15; i++)
       try {
@@ -299,7 +372,10 @@ function bind(r: Room) {
         bind(await client.reconnect(r.reconnectionToken));
         if (world) send("loaded");
         return;
-      } catch {}
+      } catch (err) {
+        console.warn("[multiplayer] Reconnect attempt failed:", i + 1, err);
+      }
+    console.error("[multiplayer] Reconnection failed after 15 attempts");
     location.reload();
   });
 }
@@ -385,6 +461,7 @@ async function snapshot(s: any) {
   if (s.phase === "lobby") {
     pending.length = 0;
     pred = undefined;
+    pendingInputs.length = 0;
     frames.length = 0;
     $("#fps").textContent = "";
     if (world) {
@@ -396,6 +473,8 @@ async function snapshot(s: any) {
     return;
   }
   if (s.phase === "results") {
+    pred = undefined;
+    pendingInputs.length = 0;
     if (page !== "results") {
       racing(false);
       play("confirmation_001");
@@ -432,6 +511,7 @@ async function snapshot(s: any) {
     racing(true);
     send("loaded");
   }
+  if (s.phase === "race") reconcileLocal(s);
   if (me()?.seq !== seq) {
     seq = me().seq;
     lastMsg = received;
@@ -792,6 +872,7 @@ function act(a: string) {
     return;
   }
   if (a === "back") {
+    connectToken++;
     if (page === "menu") title();
     else if (page === "select" || page === "code") garage();
     else menu();
@@ -801,6 +882,7 @@ function act(a: string) {
     menu();
   }
   if (a.startsWith("mode")) {
+    connectToken++;
     mode = a[4];
     bots = mode === "0" ? 7 : 0;
     garage();
@@ -829,6 +911,7 @@ function act(a: string) {
     select();
   }
   if (a === "host") join();
+  if (a === "retry") join(lastCode);
   if (a === "connect") {
     let code = ($("#code") as HTMLInputElement).value.trim().toUpperCase();
     if (code) join(code);
@@ -941,7 +1024,80 @@ onblur = () => {
   if (page === "race") pollControls();
 };
 let held: boolean[] = [],
-  rear = false;
+  rear = false,
+  driveSeq = 0,
+  lastDriveSent = 0,
+  lastSentInput = blank();
+const pendingInputs: { seq: number; time: number; input: typeof input }[] = [];
+function stepMove(d: Driver, inp: typeof input, duration: number) {
+  let rem = Math.max(0, duration);
+  while (rem > 1e-4) {
+    const step = Math.min(1 / 60, rem);
+    move(d, inp, track, step);
+    rem -= step;
+  }
+}
+function reconcileLocal(s: any) {
+  if (room instanceof LocalRoom || !track) return;
+  const p: Driver | undefined = s.drivers.find(
+    (d: Driver) => d.id === room.sessionId,
+  );
+  if (!p) return;
+  const ack = s.acks?.[room.sessionId] ?? 0;
+  while (pendingInputs.length && pendingInputs[0].seq <= ack)
+    pendingInputs.shift();
+  const now = performance.now();
+  const reconciled: Driver = { ...p, slots: [...p.slots] };
+  const maxReplay = 0.6;
+  let totalReplay = 0;
+  for (let i = 0; i < pendingInputs.length; i++) {
+    const cur = pendingInputs[i];
+    const nextTime =
+      i + 1 < pendingInputs.length ? pendingInputs[i + 1].time : now;
+    const span = clamp((nextTime - cur.time) / 1000, 0, maxReplay - totalReplay);
+    totalReplay += span;
+    if (span > 0) stepMove(reconciled, cur.input, span);
+    if (totalReplay >= maxReplay) break;
+  }
+  if (
+    !pred ||
+    p.finish ||
+    pred.contacts !== p.contacts ||
+    pred.reset !== p.reset ||
+    Math.abs(reconciled.d - pred.d) > 12
+  ) {
+    pred = reconciled;
+    return;
+  }
+  pred.slots = [...p.slots];
+  pred.cd = p.cd;
+  pred.lap = p.lap;
+  pred.gate = p.gate;
+  pred.finish = p.finish;
+  pred.boost = p.boost;
+  pred.shield = p.shield;
+  pred.stun = p.stun;
+  pred.slip = p.slip;
+  pred.tow = p.tow;
+  pred.heal = p.heal;
+  pred.reset = p.reset;
+  pred.charge = p.charge;
+  pred.draft = p.draft;
+  pred.hits = p.hits;
+  pred.blocks = p.blocks;
+  pred.contacts = p.contacts;
+  pred.online = p.online;
+  pred.uses = p.uses;
+  const blend = 0.25;
+  if (Math.abs(reconciled.d - pred.d) > 0.05)
+    pred.d += (reconciled.d - pred.d) * blend;
+  if (Math.abs(reconciled.x - pred.x) > 0.02)
+    pred.x += (reconciled.x - pred.x) * blend;
+  pred.v += (reconciled.v - pred.v) * blend;
+  pred.side += (reconciled.side - pred.side) * blend;
+  pred.yaw += (reconciled.yaw - pred.yaw) * blend;
+  pred.travel += (reconciled.travel - pred.travel) * blend;
+}
 function pollControls() {
   let pad = navigator.getGamepads?.()?.[0],
     pressed = (i: number) => !!pad?.buttons[i]?.pressed,
@@ -980,7 +1136,25 @@ function pollControls() {
     });
   }
   held = pad?.buttons.map((b) => b.pressed) || [];
-  if (state?.phase === "race") send("drive", input);
+  if (state?.phase === "race") {
+    const now = performance.now();
+    const changed =
+      input.turn !== lastSentInput.turn ||
+      input.gas !== lastSentInput.gas ||
+      input.brake !== lastSentInput.brake ||
+      input.drift !== lastSentInput.drift;
+    if (changed || now - lastDriveSent >= 100) {
+      lastDriveSent = now;
+      lastSentInput = { ...input };
+      const seq = ++driveSeq;
+      send("drive", { ...input, seq });
+      if (!(room instanceof LocalRoom)) {
+        pendingInputs.push({ seq, time: now, input: { ...input } });
+        if (pendingInputs.length > 120)
+          pendingInputs.splice(0, pendingInputs.length - 120);
+      }
+    }
+  }
 }
 setInterval(pollControls, 33);
 let lastHUD = 0,
@@ -1008,23 +1182,9 @@ function frame(now: number) {
           q.d += roadSpeed(p, track) * local.age;
           q.x = clamp(q.x + p.side * local.age, -8, 8);
         } else if (p.id === room.sessionId) {
-          move(q, input, track, age);
-          if (
-            pred &&
-            pred.contacts === q.contacts &&
-            pred.reset === q.reset &&
-            Math.abs(pred.d - q.d) < 6
-          ) {
-            const lastD = pred.d;
-            move(pred, input, track, dt);
-            const w = Math.min(1, dt * 12);
-            q.d = pred.d + (q.d - pred.d) * w;
-            if (p.v > 0 && input.gas) q.d = Math.max(lastD, q.d);
-            q.yaw = pred.yaw + (q.yaw - pred.yaw) * w;
-            q.travel = pred.travel + (q.travel - pred.travel) * w;
-            q.x = pred.x + (q.x - pred.x) * w;
-          }
-          pred = q;
+          if (!pred) pred = { ...p, slots: [...p.slots] };
+          stepMove(pred, input, dt);
+          q = { ...pred };
         } else if (a) {
           // Advance both cars to the same render time. Rendering rivals a
           // snapshot behind would put their bumpers ~5 m behind at 270 km/h.
@@ -1033,9 +1193,9 @@ function frame(now: number) {
           const w =
             p.contacts === a.contacts &&
             elapsed > 0 &&
-            elapsed < 0.13 &&
-            Math.abs(p.d - a.d) < 11
-              ? 1 - clamp(age * 24, 0, 1)
+            elapsed < 0.35 &&
+            Math.abs(p.d - a.d) < 15
+              ? 1 - clamp(age / Math.max(0.05, elapsed), 0, 1)
               : 0;
           q.d =
             p.d +
@@ -1125,19 +1285,91 @@ if (import.meta.env.VITE_TEST)
   };
 title();
 requestAnimationFrame(frame);
-async function checkServer() {
-  if (!import.meta.env.VITE_SERVER && location.hostname.endsWith(".vercel.app"))
-    return false;
-  try {
-    const r = await fetch(endpoint.replace(/^ws/, "http") + "/health", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    online = r.ok && (await r.text()).trim() === "ok";
-  } catch {
-    online = false;
+const SERVER_DEADLINE_MS = 90_000;
+type HealthStatus = { ok: boolean; fatal: boolean; reason?: string };
+async function probeServer(timeoutMs = 8000): Promise<HealthStatus> {
+  if (!rawServerEnv && location.hostname.endsWith(".vercel.app")) {
+    console.warn(
+      "[multiplayer] VITE_SERVER is not configured for this Vercel deployment.",
+    );
+    return { ok: false, fatal: true, reason: "VITE_SERVER is not configured" };
   }
-  return online;
+  const healthUrl = httpEndpoint + "/health";
+  try {
+    const r = await fetch(healthUrl, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const text = r.ok ? (await r.text()).trim() : "";
+    if (r.ok && text === "ok") {
+      online = true;
+      return { ok: true, fatal: false };
+    }
+    online = false;
+    const fatal = r.status === 404 || r.status === 405 || r.status === 410;
+    console.warn("[multiplayer] Health check failed:", {
+      healthUrl,
+      status: r.status,
+      fatal,
+    });
+    return { ok: false, fatal, reason: `HTTP ${r.status}` };
+  } catch (err) {
+    online = false;
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn("[multiplayer] Health check error:", { healthUrl, reason });
+    return { ok: false, fatal: false, reason };
+  }
+}
+async function waitForServer(
+  token: number,
+  deadlineMs = SERVER_DEADLINE_MS,
+): Promise<HealthStatus> {
+  const started = performance.now();
+  const delays = [1500, 2500, 4000, 5000];
+  let attempt = 0;
+  while (token === connectToken) {
+    const remaining = deadlineMs - (performance.now() - started);
+    if (remaining <= 0) {
+      console.error(
+        "[multiplayer] Server did not become ready within 90s deadline:",
+        httpEndpoint,
+      );
+      return { ok: false, fatal: false, reason: "90s deadline exceeded" };
+    }
+    attempt++;
+    if (attempt > 1) {
+      const secs = Math.max(1, Math.ceil(remaining / 1000));
+      page = "connecting";
+      shell(
+        "Server starting…",
+        `<div class="panel"><p>Waking up the multiplayer server (cold starts can take up to 90 seconds). Attempt ${attempt} · ${secs}s remaining.</p></div><div class="line">` +
+          button("Cancel", "back", "arrow-left") +
+          button("Bot race", "mode0", "flag") +
+          "</div>",
+      );
+    }
+    const res = await probeServer(Math.min(10_000, remaining));
+    if (token !== connectToken)
+      return { ok: false, fatal: true, reason: "Cancelled" };
+    if (res.ok || res.fatal) return res;
+    const after = deadlineMs - (performance.now() - started);
+    if (after <= 0) {
+      console.error(
+        "[multiplayer] Server did not become ready within 90s deadline:",
+        httpEndpoint,
+      );
+      return { ok: false, fatal: false, reason: "90s deadline exceeded" };
+    }
+    const waitMs = Math.min(
+      delays[Math.min(attempt - 1, delays.length - 1)],
+      after,
+    );
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+  return { ok: false, fatal: true, reason: "Cancelled" };
+}
+async function checkServer() {
+  return (await probeServer(8000)).ok;
 }
 checkServer().then(() => {
   if (page === "title") title();

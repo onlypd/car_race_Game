@@ -55,7 +55,9 @@ Pickups respawn after 0.7 seconds. Both slots share a 0.6 second cooldown. On Me
 
 ## Host for friends
 
-**Vercel.** Deploy the Vite build for local races. For online rooms, deploy the included `render.yaml` as a Render Blueprint and verify that `https://YOUR-SERVICE.onrender.com/health` returns `ok`. Set `VITE_SERVER=wss://YOUR-SERVICE.onrender.com` in the Vercel project and redeploy. You can also play all modes directly at the Render URL. A static site alone cannot host the persistent Colyseus process.
+**Vercel.** Deploy the Vite build for local races. For online rooms, deploy the included `render.yaml` as a Render Blueprint and verify that `https://YOUR-SERVICE.onrender.com/health` returns `ok`. Set `VITE_SERVER=wss://YOUR-SERVICE.onrender.com` in the Vercel project (see `.env.example`) and redeploy. Note that Render free-tier instances sleep when idle and can take up to 90 seconds to wake up; the client automatically retries `/health` with a 90-second deadline and shows a server-starting prompt with a Retry option. You can also play all modes directly at the Render URL. A static site alone cannot host the persistent Colyseus process.
+
+**Local Vite dev with backend.** Run `npm start` in one terminal (`http://localhost:2567`), or if running `npx vite` separately, copy `.env.example` to `.env.local` and set `VITE_SERVER=ws://localhost:2567`.
 
 **One server, simplest deployment.** Use a Node web service that supports persistent WebSockets, for example a Render Web Service. Commit this directory including public/, package.json and package-lock.json to a private repository you control. Exclude node_modules, attachments and ZIPs. In Render create a Web Service from that repository, select Node, set build command `npm ci && npm run build`, start command `npm start`, health check path `/health`, one instance and Node 24. Leave VITE_SERVER and TEST_RATE unset. Allow the provider to set PORT. The process binds 0.0.0.0. Open the resulting HTTPS URL. A sleeping host may need a warm-up visit.
 

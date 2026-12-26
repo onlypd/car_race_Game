@@ -57,10 +57,18 @@ class Grid extends Room {
   }
 }
 const app = express();
+app.options("/health", (_, r) => {
+  r.header("Access-Control-Allow-Origin", "*")
+    .header("Access-Control-Allow-Methods", "GET, OPTIONS")
+    .sendStatus(204);
+});
 app.get("/health", (_, r) => {
-  r.header("Access-Control-Allow-Origin", "*").send("ok");
+  r.header("Access-Control-Allow-Origin", "*")
+    .header("Cache-Control", "no-store")
+    .send("ok");
 });
 app.use(compression(), express.static("dist"));
+const port = Number(process.env.PORT) || 2567;
 const server = new Server({
   transport: new WebSocketTransport({
     pingInterval: 6000,
@@ -69,4 +77,6 @@ const server = new Server({
   }),
 });
 server.define("grid", Grid);
-server.listen(Number(process.env.PORT) || 2567, "0.0.0.0");
+server.listen(port, "0.0.0.0").then(() => {
+  console.log(`[server] Apex Riot listening on 0.0.0.0:${port}`);
+});

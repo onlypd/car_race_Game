@@ -33,6 +33,7 @@ export class Simulation {
   combat = new Combat();
   round = 0;
   clockTick = 0;
+  acks: Record<string, number> = Object.create(null);
   readonly commands: Record<string, (c: Player, i?: any) => void> =
     Object.create(null);
   constructor(o: any) {
@@ -78,6 +79,7 @@ export class Simulation {
       this.drops = this.track.drops.map(() => 0);
       this.combat = new Combat();
       this.inputs.clear();
+      this.acks = Object.create(null);
       this.phase = "grid";
       this.time = -3;
     });
@@ -95,6 +97,7 @@ export class Simulation {
         brake: axis(i.brake),
         drift: !!i.drift,
       });
+      if (Number.isInteger(i.seq)) this.acks[c.sessionId] = i.seq;
     });
     this.onMessage("use", (c, command) => {
       const i = command?.slot ?? command;
@@ -157,6 +160,7 @@ export class Simulation {
         bolts: this.combat.bolts,
         bursts: this.combat.bursts.splice(0),
         round: this.round,
+        acks: this.acks,
       };
   }
   get(c: Player) {
