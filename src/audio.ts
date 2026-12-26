@@ -130,7 +130,7 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
   if (next !== count && next >= 0)
     play(next ? "bong_001" : "confirmation_001", 0, next ? 1 : 1.4);
   count = next;
-  const k = [1, 0.74, 0.91, 1.26, 1.13, 1.04][p.car >> 1],
+  const k = [1, 0.74, 0.91, 1.26, 1.13, 1.04, 1.08][p.car >> 1] ?? 1,
     load = (Math.abs(p.v) * 3.6) / cars[p.car].max,
     rpm =
       0.58 +

@@ -13,18 +13,21 @@ export const cars = [
   ["Veloce V12", 1731, 18.2, 340, 31, 1.14, 6.8, 6],
   ["M Touring", 1605, 16.9, 306, 30, 1.14, 6.5, 5.3],
   ["Carrera Club", 1450, 17.6, 324, 32, 1.17, 7, 6.1],
+  ["Porsche 911 Carrera 4S", 1465, 16.6, 297, 32, 1.19, 7.1, 6.4],
 ].map(([name, m, a, v, b, g, s, r], i) => ({
   name: String(name),
   mass: +m,
   halfLength: [
     2.13, 1.96, 2.47, 2.38, 2, 2.31, 2.245, 2.27, 1.779, 2.38, 2.32, 2.245,
+    2.2455,
   ][i],
   halfWidth: [
     0.91, 0.87, 0.99, 0.96, 0.92, 0.93, 0.974, 0.97, 1, 1.01, 0.925, 0.96,
+    0.926,
   ][i],
-  deck: [0.83, 0.75, 0.96, 0.87, 0.99, 0.97, 0.79, 0.8, 1.52, 0.81, 0.92, 0.77][
-    i
-  ],
+  deck: [
+    0.83, 0.75, 0.96, 0.87, 0.99, 0.97, 0.79, 0.8, 1.52, 0.81, 0.92, 0.77, 0.74,
+  ][i],
   acc: +a,
   max: +v,
   brake: +b,
@@ -33,7 +36,9 @@ export const cars = [
   recovery: +r,
   type:
     ["Street", "Muscle", "Rally", "Super"][i >> 1] ||
-    ["Auto rickshaw", "V12 Supercar", "Sport sedan", "GT Coupe"][i - 8],
+    ["Auto rickshaw", "V12 Supercar", "Sport sedan", "GT Coupe", "AWD Coupe"][
+      i - 8
+    ],
   color: [
     "#ff5725",
     "#ffd240",
@@ -47,6 +52,7 @@ export const cars = [
     "#bcfa24",
     "#299bff",
     "#ff3845",
+    "#c3cdd8",
   ][i],
 }));
 export const routes = [

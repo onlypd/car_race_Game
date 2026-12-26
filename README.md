@@ -17,11 +17,13 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 
 ## New circuits and vehicles
 
-The garage has 12 vehicles. Bajra Turbo is a lightweight three-wheel auto with the strongest launch. Veloce V12, M Touring and Carrera Club have distinct bodywork, trim, gearing and handling. Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
+The garage has 13 vehicles. Bajra Turbo is a lightweight three-wheel auto with the strongest launch. Veloce V12, M Touring and Carrera Club have distinct bodywork, trim, gearing and handling. Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
 
 ### Vehicle weights
 
-The 11 cars are original Blender designs. Their in-game masses use published curb weights of comparable production vehicles. Where a reference lists a range, the table identifies the chosen end. These are gameplay references, not measurements of the fictional cars. Engine performance and grip remain arcade tuning. Bajra Turbo keeps its existing model and 920 kg game setting.
+Slot 13 is the Porsche 911 Carrera 4S by [Lionsharp Studios](https://sketchfab.com/3d-models/d01b254483794de3819786d93e0e1ebf), adapted from the supplied Blender archive under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its in-game settings use 1,465 kg and 297 km/h for the 991-generation AWD coupe. See public/CREDITS.txt and tools/porsche.py for adaptation details.
+
+The other 11 cars are original Blender designs. Their in-game masses use published curb weights of comparable production vehicles. Where a reference lists a range, the table identifies the chosen end. These are gameplay references, not measurements of the fictional cars. Engine performance and grip remain arcade tuning. Bajra Turbo keeps its existing model and 920 kg game setting.
 
 |Car|Mass (kg)|Reference|
 |---|---:|---|

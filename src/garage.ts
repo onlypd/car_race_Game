@@ -68,7 +68,7 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
     .then((model) => {
       if (dead) return;
       model.meshes[0].parent = root;
-      if (id >= 8) marque(s, id, root, mat);
+      if (id >= 8 && id < 12) marque(s, id, root, mat);
       for (const a of model.meshes) {
         const m = a.material;
         if (!(m instanceof PBRMaterial)) continue;

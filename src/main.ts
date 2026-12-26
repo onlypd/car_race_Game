@@ -893,7 +893,7 @@ function popup(key: string) {
             )
             .join("")
         : key === "credits"
-          ? '<p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
+          ? '<p>Porsche 911 Carrera 4S • Lionsharp Studios (CC BY-SA 4.0), adapted for Apex Riot</p><p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
           : go("Resume", "close") +
             button("Settings", "settings", "settings") +
             button("Controls", "help", "keyboard") +

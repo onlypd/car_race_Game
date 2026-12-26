@@ -316,7 +316,10 @@ for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) {
     }
   }
 }
-console.log("192 outside barrier recoveries with held throttle passed");
+console.log(
+  cars.length * 16,
+  "outside barrier recoveries with held throttle passed",
+);
 {
   const game = new Simulation({ track: 0, laps: 1 });
   const p = driver("player"),
@@ -428,4 +431,7 @@ for (const [course, d, x, normal] of [
     );
   }
 }
-console.log("48 stopped barrier and central divider recoveries passed");
+console.log(
+  cars.length * 4,
+  "stopped barrier and central divider recoveries passed",
+);

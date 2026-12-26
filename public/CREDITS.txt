@@ -401,3 +401,12 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+PORSCHE 911 CARRERA 4S  /  Lionsharp Studios
+Original "(FREE) Porsche 911 Carrera 4S"
+https://sketchfab.com/3d-models/d01b254483794de3819786d93e0e1ebf
+car12.glb and car12.webp • Adapted for Apex Riot from the supplied Blender
+archive. Rescaled, optimized geometry and textures, separated wheels, revised
+materials and lighting, rendered preview. Original and adapted model and
+preview licensed under Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/

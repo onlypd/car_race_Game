@@ -646,7 +646,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       const body = new TransformNode("suspension", s);
       body.parent = root;
       model.meshes[0].parent = body;
-      if (p.car >= 8) marque(s, p.car, body, mat);
+      if (p.car >= 8 && p.car < 12) marque(s, p.car, body, mat);
       const bumper = -cars[p.car].halfLength - (p.car === 8 ? 0 : 0.015);
       // Hinged rear vent. The mount tears loose at low health.
       const vent = M.CreateBox(
@@ -668,7 +668,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         fin.material = vent.material;
       }
       // Place the local plate against the bumper of the selected GLB.
-      if (p.id === id) {
+      if (p.id === id && p.car !== 12) {
         const plate = M.CreatePlane(
           "plate",
           {
