@@ -95,7 +95,7 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
     b = driver("b", 1, 0, 144),
     f = driver("far", 1, 0, 173);
   if (mode === "block") b.shield = 1;
-  if (mode === "miss") b.x = f.x = 8;
+  if (mode === "miss") f.x = 8;
   if (mode === "wrap") {
     a.d = t.len - 20;
     b.d = 15;
@@ -110,7 +110,10 @@ for (const mode of ["hit", "block", "miss", "wrap"]) {
   c.step(ds, t.len, dt);
   assert.equal(b.stun, 0);
   assert.equal(c.bolts.length, 1);
-  for (let i = 0; i < 42; i++) c.step(ds, t.len, dt);
+  for (let i = 0; i < 82; i++) {
+    if (mode === "miss" && i >= 4) b.x = Math.min(8, b.x + 0.45);
+    c.step(ds, t.len, dt);
+  }
   assert.equal(c.bolts.length, 0);
   assert.equal(f.stun, 0);
   if (mode === "block") assert.equal(b.blocks, 1);
@@ -196,7 +199,7 @@ console.log(
 for (const dir of [-1, 1]) {
   const a = driver("cast"),
     b = driver("moving", 1, 3, a.d + dir * 42),
-    far = driver("distant", 1, 0, a.d + dir * 56, 0);
+    far = driver("distant", 1, 0, a.d + dir * 201, 0);
   const ds = [a, b, far];
   const c = new Combat();
   b.side = 7;
@@ -213,20 +216,20 @@ for (const dir of [-1, 1]) {
   assert.equal(a.hits, 1);
   assert(b.stun > 0 && far.stun === 0);
   a.cd = 0;
-  far.d = a.d + dir * 56;
+  far.d = a.d + dir * 201;
   c.use(a, 1, dir < 0);
-  for (let i = 0; i < 23; i++) c.step([a, far], t.len, dt);
+  for (let i = 0; i < 82; i++) c.step([a, far], t.len, dt);
   assert.equal(far.stun, 0);
   assert.equal(a.event, "Pulse missed");
 }
 {
   const a = driver("caster", 1, 1, t.len - 10),
-    b = driver("victim", 1, 1, 10),
-    late = driver("late", 1, -6, 10);
+    b = driver("victim", 1, 1, 55),
+    late = driver("late", 1, -6, 55);
   const c = new Combat();
   a.slots = [6, -1];
   c.use(a, 0);
-  close(c.storms[0].d, a.d + 20);
+  close(c.storms[0].d, a.d + 65);
   const advance = (n: number) => {
     while (n--) c.step([a, b, late], t.len, dt);
   };
@@ -242,7 +245,7 @@ for (const dir of [-1, 1]) {
   advance(1);
   close(late.slow, 2);
   assert.equal(a.hits, 2);
-  advance(120);
+  advance(220);
   assert.equal(c.storms.length, 0);
   assert.equal(c.bursts.filter((b) => b.kind === "strike").length, 3);
 }
@@ -318,10 +321,52 @@ console.log("96 outside barrier recoveries with held throttle passed");
   use(2, true);
   assert(rear.stun > 0 && ahead.stun === 0 && p.slots[2] === -1);
   use(1, true);
-  close(game.combat.storms[0].d, 80);
+  close(game.combat.storms[0].d, 35);
   use(0);
   move(p, drive, t, 0.3);
   assert(p.air && p.lift > 2);
   move(p, drive, t, 1.1);
   assert(!p.air && p.lift === 0);
+}
+{
+  const c = new Combat(),
+    a = driver("caster"),
+    b = driver("rival", 1, 6, 299),
+    far = driver("other", 2, 0, 300);
+  a.slots = [2];
+  c.use(a, 0);
+  const ds = [a, b, far];
+  for (let i = 0; i < 76 && !b.faint; i++) {
+    c.step(ds, t.len, dt);
+    for (const p of ds) p.d += p.v * dt;
+  }
+  assert.equal(b.faint, 2);
+  assert.equal(b.slow, 2);
+  assert(b.hp < 100);
+  assert.equal(far.hp, 100);
+  for (let i = 0; i < 120; i++) c.step(ds, t.len, dt);
+  assert.equal(b.faint, 0);
+  assert.equal(b.slow, 0);
+}
+{
+  const game = new Simulation({ track: 0, laps: 1 }),
+    p = driver("local");
+  game.drivers = [p];
+  game.phase = "race";
+  game.drops = t.drops.map(() => 0);
+  p.hp = 10;
+  kick(p, 12, -10);
+  assert.equal(p.wreck, 2);
+  assert.equal(p.hp, 0);
+  const start = p.d;
+  for (let i = 0; i < 120; i++) game.tick(dt);
+  assert.equal(p.d, start);
+  assert.equal(p.hp, 60);
+  p.hp = 10;
+  kick(p, 12, -10);
+  p.slots = [4];
+  game.combat.use(p, 0);
+  assert.equal(p.hp, 100);
+  assert.equal(p.wreck, 0);
+  console.log("199 m Pulse, fade, wreck, recovery and Repair passed");
 }

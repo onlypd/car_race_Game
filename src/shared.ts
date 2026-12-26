@@ -3,14 +3,14 @@ export const clamp = (n: number, a = -1, b = 1) => Math.max(a, Math.min(n, b)),
 export const cars = [
   ["Kestrel S", 1340, 14, 276, 27, 1.03, 6, 5],
   ["Vector LX", 1130, 15, 265, 26, 1.09, 7, 6],
-  ["Baron V8", 1820, 17, 292, 24, 0.89, 4, 3],
-  ["Rook 440", 1740, 16, 286, 25, 0.94, 4.7, 3.3],
+  ["Baron V8", 1820, 17, 292, 24, 1.07, 6.4, 5.7],
+  ["Rook 440", 1740, 16, 286, 25, 1.09, 6.5, 5.8],
   ["Terra RS", 1490, 15, 260, 30, 1.22, 7.5, 7],
   ["Kodiak X", 1680, 16, 268, 29, 1.17, 6.5, 6.7],
-  ["Siren GT", 1420, 16, 307, 28, 1, 5.8, 4.5],
-  ["Nova R", 1280, 15, 315, 26, 0.97, 6.3, 4],
+  ["Siren GT", 1420, 16, 307, 28, 1.1, 6.6, 5.9],
+  ["Nova R", 1280, 15, 315, 26, 1.1, 6.8, 6],
   ["Bajra Turbo", 920, 23, 328, 32, 1.19, 7.8, 6.6],
-  ["Veloce V12", 1510, 18.2, 340, 31, 1.08, 6.2, 5.5],
+  ["Veloce V12", 1510, 18.2, 340, 31, 1.14, 6.8, 6],
   ["M Touring", 1610, 16.9, 306, 30, 1.14, 6.5, 5.3],
   ["Carrera Club", 1390, 17.6, 324, 32, 1.17, 7, 6.1],
 ].map(([name, m, a, v, b, g, s, r], i) => ({
@@ -344,6 +344,9 @@ export function racer(
     rollRate: 0,
     pitch: 0,
     pitchRate: 0,
+    hp: 100,
+    wreck: 0,
+    faint: 0,
     slide: 0,
     rail: 0,
     impact: 0,
@@ -378,6 +381,16 @@ export function racer(
 export type Driver = ReturnType<typeof racer>;
 // Distances in metres, velocity in m/s. A short loss of grip lets an
 // impulse run its course instead of steering assistance cancelling it.
+export function damage(p: Driver, amount: number) {
+  if (p.finish || p.wreck) return;
+  p.hp = Math.max(0, p.hp - Math.round(amount));
+  if (!p.hp) {
+    p.wreck = 2;
+    p.v = p.side = p.boost = p.tow = p.lift = p.vy = 0;
+    p.air = false;
+    p.roll = 0.28;
+  }
+}
 export function kick(p: Driver, lateral: number, forward: number) {
   lateral = clamp(p.side + lateral, -28, 28) - p.side;
   forward = clamp(p.v + forward, -13, 115) - p.v;
@@ -391,6 +404,7 @@ export function kick(p: Driver, lateral: number, forward: number) {
   p.pitchRate = clamp(p.pitchRate - forward * 0.13, -1.8, 1.8);
   p.slide = Math.max(p.slide, 0.12 + 0.46 * severity);
   if (!p.hit || strength > p.impact * 1.25) {
+    damage(p, Math.min(36, strength * 1.55));
     p.hit = 0.48;
     p.impact = strength;
     p.contacts++;
@@ -404,6 +418,7 @@ export const gapOnTrack = (d: number, length: number) =>
 // convert off-centre shunts into lateral impulses. Settle overlap even
 // when the cars are separating, without applying a second impulse.
 export function collide(a: Driver, b: Driver, length: number) {
+  if (a.wreck || b.wreck) return;
   if (Math.abs(a.lift - b.lift) > 1.45) return;
   const dx = b.x - a.x;
   if (Math.abs(dx) >= 2) return;
@@ -455,6 +470,7 @@ function barrier(p: Driver, edge: number, normal: number, dt: number) {
 
 // Bound the step for both client prediction and the server simulation.
 export function move(p: Driver, input: Input, track: Track, dt: number) {
+  if (p.wreck) return;
   const steps = Math.ceil(dt * 60);
   for (let i = 0; i < steps; i++) integrate(p, input, track, dt / steps);
 }

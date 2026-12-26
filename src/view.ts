@@ -647,6 +647,29 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       body.parent = root;
       model.meshes[0].parent = body;
       if (p.car >= 8) marque(s, p.car, body, mat);
+      const bumper = -[
+        2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15, 1.779, 2.234, 2.234,
+        2.234,
+      ][p.car];
+      // Hinged rear vent. The mount tears loose at low health.
+      const vent = M.CreateBox(
+        "rear diffuser",
+        { width: 1.14, height: 0.11, depth: 0.18 },
+        s,
+      );
+      vent.parent = body;
+      vent.position.set(0, 0.27, bumper + 0.035);
+      vent.material = mat("#21232b");
+      for (const x of [-0.48, -0.24, 0, 0.24, 0.48]) {
+        const fin = M.CreateBox(
+          "fin",
+          { width: 0.028, height: 0.145, depth: 0.23 },
+          s,
+        );
+        fin.parent = vent;
+        fin.position.set(x, -0.034, 0);
+        fin.material = vent.material;
+      }
       // Place the local plate against the bumper of the selected GLB.
       if (p.id === id) {
         const plate = M.CreatePlane(
@@ -667,10 +690,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
             0.575, 0.605, 0.55, 0.536, 0.61, 0.71, 0.55, 0.58, 0.884, 0.435,
             0.47, 0.437,
           ][p.car],
-          -[
-            2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15, 1.779, 2.234,
-            2.234, 2.234,
-          ][p.car],
+          bumper,
         );
         plate.material = plateMaterial;
       }
@@ -725,7 +745,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       badge.disableLighting = true;
       badge.emissiveTexture = label;
       tag.material = badge;
-      return { tag, root, brakes, wheels, body };
+      return { tag, root, brakes, wheels, body, vent, bumper };
     }),
   );
   sun.shadowMinZ = 0.2;
@@ -833,16 +853,19 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     scale: () => scale,
     dispose: () => s.dispose(),
     render: (state: any, dt: number, rear: boolean, age = 0) => {
-      let me: Driver = state.drivers.find((p: Driver) => p.id === id);
+      const focus = state.focus || id;
+      let me: Driver = state.drivers.find((p: Driver) => p.id === focus);
       state.drivers.forEach((p: Driver, i: number) => {
         let { root, brakes, wheels, tag, body } = nodes[i];
         const gap = gapOnTrack(p.d - me.d, t.len);
         root.setEnabled(
-          p.id === id || (p.online && !p.finish && Math.abs(gap) < 225),
+          p.id === focus || (p.online && !p.finish && Math.abs(gap) < 225),
         );
         if (!root.isEnabled()) return;
-        if (p.id === id) {
+        if (p.id === focus) {
           tag.setEnabled(false);
+          if (parts[i][0].layerMask === 2)
+            for (const m of parts[i]) m.layerMask = 3;
         } else {
           // Keep the car between the lens and the player in the mirror
           // without drawing its roof or nameplate over the chase camera.
@@ -854,6 +877,12 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           tag.layerMask = (ahead > 2 ? 1 : 0) | (gap < -6 ? 2 : 0);
           tag.setEnabled(Math.abs(gap) < 62 && tag.layerMask !== 0);
         }
+        const { vent, bumper } = nodes[i];
+        const broken = p.hp < 35;
+        vent.setEnabled(!p.wreck);
+        vent.rotation.z = broken ? 0.24 + 0.045 * Math.sin(p.d * 1.7) : 0;
+        vent.position.y = broken ? 0.21 : 0.27;
+        vent.position.z = bumper + (broken ? -0.14 : 0.035);
         let pos = xyz(p.d, p.x, p.lift);
         root.position = pos;
         let h = t.pose(p.d).h;
@@ -907,7 +936,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       target.y = xyz(me.d + sign * 17).y + me.lift * 0.45 + (tall ? 0.93 : 0.5);
       cam.setTarget(target);
       if (state.phase) {
-        if (!s.activeCameras?.length) s.activeCameras = [cam, mirror];
+        if (s.activeCameras?.length !== (state.cinema ? 1 : 2))
+          s.activeCameras = state.cinema ? [cam] : [cam, mirror];
         mirror.position = xyz(me.d - 2.8, me.x, 1.61 + me.lift);
         mirror.setTarget(xyz(me.d - 22, me.x, 0.86 + me.lift * 0.25));
       }
@@ -935,6 +965,16 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       if (opt.shake && shock) {
         cam.position.y += 0.11 * shock * Math.sin(performance.now() * 0.098);
         cam.rotation.z += 0.013 * shock * Math.cos(performance.now() * 0.068);
+      }
+      if (state.cinema) {
+        const angle = 0.32 + state.cinema * 0.68;
+        cam.position = xyz(
+          me.d - 6 * Math.cos(angle),
+          clamp(me.x + 5 * Math.sin(angle), -7.6, 7.6),
+          1.48 + 1.45 * Math.cos(angle) ** 2,
+        );
+        cam.setTarget(xyz(me.d, me.x, tall ? 1 : 0.78));
+        cam.fov = 0.68;
       }
       if (state.garage) {
         cam.position = xyz(me.d - 4.7, me.x + 3.7, tall ? 2.3 : 1.88);

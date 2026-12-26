@@ -462,10 +462,40 @@ function lobby(result = false) {
 const pending: Burst[] = [];
 let map = "",
   lastMsg = 0;
+let finishAt = 0,
+  skipped = false,
+  watch = "",
+  finalSnap: any;
+function contenders(): Driver[] {
+  return state.drivers.filter(
+    (p: Driver) => p.online && !p.finish && p.id !== room.sessionId,
+  );
+}
+function subject(): Driver {
+  return state.drivers.find((p: Driver) => p.id === watch) || me();
+}
 async function snapshot(s: any) {
+  if (s.phase === "lobby" || s.phase === "grid") {
+    finishAt = 0;
+    skipped = false;
+    watch = "";
+    finalSnap = null;
+  }
+  // Solo and the last multiplayer finisher can go directly to results.
+  // Keep the race node order intact while the camera rolls.
+  if (s.phase === "results" && page === "race" && world && !skipped) {
+    finishAt ||= performance.now();
+    if (performance.now() - finishAt < 5500) {
+      finalSnap = s;
+      watch = "";
+      return;
+    }
+  }
+
   prev = state;
   state = s;
   received = performance.now();
+  if (s.phase === "race" && me()?.finish) finishAt ||= received;
   if (s.phase === "race" && s.bursts?.length) {
     pending.push(...s.bursts);
     if (pending.length > 64) pending.splice(0, pending.length - 64);
@@ -552,7 +582,7 @@ function mapPath() {
   );
 }
 function display(now: number) {
-  let p = me(),
+  let p = subject(),
     list: Driver[] = [...state.drivers].sort(rank),
     position = list.indexOf(p) + 1;
   let turn = track.bend(p.d + Math.max(32, p.v * 1.36));
@@ -598,10 +628,11 @@ function display(now: number) {
     )
     .join("");
   if (!hud.firstElementChild) {
-    hud.innerHTML = `<div class="hud"><div class="weather"></div>
+    hud.innerHTML = `<div class="hud"><div class="weather"></div><div class="faint"></div>
+ <div class="finishbar"><b></b><button data-a="skipfilm"></button></div>
       <div class="mirror"><b></b><span></span></div><div class="tow"><span></span><div></div></div>
       <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
-      <div class="lap"><span></span><div></div></div>
+      <div class="lap"><span></span><div></div><small class="health"></small></div>
       <div class="msg"></div>
       ${map}${state.drivers.map((q: Driver) => `<circle r="${q === p ? 69 : 45}" fill="${q === p ? "#ff5725" : "#fff"}"/>`).join("")}</svg>
       <div class="slots"></div>
@@ -620,6 +651,46 @@ function display(now: number) {
       el.dataset.content = v;
     }
   };
+  const cinema = !!finishAt && !watch;
+  $(".hud").classList.toggle("cinema", cinema);
+  $(".finishbar").style.display = finishAt ? "flex" : "none";
+  if (finishAt) {
+    text(
+      ".finishbar b",
+      watch
+        ? "Watching " + p.name
+        : "Finish • " +
+            clock(
+              me().finish ||
+                finalSnap?.drivers.find((q: Driver) => q.id === room.sessionId)
+                  ?.finish ||
+                state.time,
+            ),
+    );
+    text(
+      ".finishbar button",
+      watch
+        ? "Next driver"
+        : skipped
+          ? "Finishing…"
+          : room instanceof LocalRoom || finalSnap
+            ? "Skip"
+            : "Skip & spectate",
+    );
+    $(".finishbar button").style.display =
+      watch && contenders().length < 2 ? "none" : "";
+  }
+  const hp = p.hp ?? 100;
+  text(
+    ".health",
+    p.wreck ? "Wrecked • " + p.wreck.toFixed(1) + " s" : hp + " HP",
+  );
+  $(".health").style.setProperty("--hp", hp + "%");
+  $(".health").style.color =
+    hp < 35 ? "#ff624b" : hp < 60 ? "#ffc555" : "#5dfbaf";
+  $(".faint").style.opacity = String(
+    cinema ? 0 : 0.84 * Math.sin((Math.PI * (p.faint || 0)) / 2),
+  );
   $(".hud").classList.toggle("fast", !!p.boost);
   $(".hud").classList.toggle("launched", !!p.tow);
   $(".mirror").classList.toggle("locked", !!behind);
@@ -786,11 +857,11 @@ function popup(key: string) {
                 [
                   "Boost for 2.3 seconds",
                   "Block Pulse in either direction for 5 seconds",
-                  "Homing • 55 m. Shift + Q/E fires back",
+                  "Homing • 200 m · 2 s slow and fade",
                   "Throw behind or ↑ ahead · lasts 9 s",
-                  "Clear disruption and restore speed",
+                  "Restore 100 HP, grip and speed",
                   "Follow 4–42 m behind for 0.8 s to launch",
-                  "3 strikes at 20 m • 2 s slow",
+                  "3 strikes at 65 m • 5.5 s field · 2 s slow",
                   "Vault over hazards and traffic",
                   "Scatter rivals within 22 m",
                 ][i] +
@@ -832,6 +903,23 @@ document.oninput = (e) => {
   }
 };
 function act(a: string) {
+  if (a === "skipfilm" && finishAt) {
+    if (finalSnap) {
+      skipped = true;
+      void snapshot(finalSnap);
+      return;
+    }
+    if (room instanceof LocalRoom) {
+      if (!skipped) room.skipBots();
+    } else {
+      const choices = contenders();
+      watch =
+        choices[(choices.findIndex((p) => p.id === watch) + 1) % choices.length]
+          ?.id || "";
+    }
+    skipped = true;
+    return;
+  }
   unlock();
   play();
   let dir = a.endsWith("minus") || a === "prev" ? -1 : 1;
@@ -1091,6 +1179,7 @@ function reconcileLocal(s: any) {
   if (
     !pred ||
     p.finish ||
+    !!pred.wreck !== !!p.wreck ||
     pred.contacts !== p.contacts ||
     pred.reset !== p.reset ||
     Math.abs(reconciled.d - pred.d) > 12
@@ -1107,6 +1196,9 @@ function reconcileLocal(s: any) {
   pred.shield = p.shield;
   pred.stun = p.stun;
   pred.slow = p.slow;
+  pred.hp = p.hp;
+  pred.wreck = p.wreck;
+  pred.faint = p.faint;
   if (pred.air !== p.air) {
     pred.air = p.air;
     pred.vy = p.vy;
@@ -1254,8 +1346,41 @@ function frame(now: number) {
     (window as any).race.trace?.push(
       drivers.find((p: Driver) => p.id === room.sessionId).d,
     );
+  const elapsed = Math.max(0.001, (now - finishAt) / 1000);
+  if (
+    finishAt &&
+    !finalSnap &&
+    !(room instanceof LocalRoom) &&
+    (skipped || elapsed >= 5.5)
+  ) {
+    const choices = contenders();
+    if (!choices.some((p) => p.id === watch)) watch = choices[0]?.id || "";
+  }
+  const cinema = finishAt && !watch ? elapsed : 0;
+  if (cinema) {
+    const hero = drivers.find((p: Driver) => p.id === room.sessionId);
+    // Visual lap only. Do not move the scored car or collide with racers.
+    Object.assign(hero, {
+      d: track.len * state.laps + elapsed * 32,
+      x: hero.x * Math.exp(-elapsed * 2),
+      v: 32,
+      side: 0,
+      yaw: 0,
+      travel: 0,
+      air: false,
+      lift: 0,
+      roll: 0,
+      pitch: 0,
+      braking: false,
+      slots: [],
+      boost: 0,
+      tow: 0,
+      shield: 0,
+      hit: 0,
+    });
+  }
   world.render(
-    { ...state, ...local, drivers, bursts: pending },
+    { ...state, ...local, drivers, focus: watch, cinema, bursts: pending },
     dt,
     rear,
     local?.age ?? age,
@@ -1264,7 +1389,12 @@ function frame(now: number) {
   if (now - lastHUD > 48) {
     lastHUD = now;
     display(now);
-    sound(me(), state.drivers, state.time, track.len);
+    sound(
+      cinema ? drivers.find((q: Driver) => q.id === room.sessionId) : subject(),
+      state.drivers,
+      state.time,
+      track.len,
+    );
     $("#fps").textContent = opt.fps
       ? Math.round(
           1000 /

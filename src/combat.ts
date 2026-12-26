@@ -1,4 +1,4 @@
-import { cars, clamp, Driver, gapOnTrack, items, kick } from "./shared";
+import { damage, cars, clamp, Driver, gapOnTrack, items, kick } from "./shared";
 
 export type Bolt = {
   x: number;
@@ -45,8 +45,8 @@ export type Storm = {
   strikes: number;
   affected: string[];
 };
-export const pulseRange = 55;
-export const lightningTiming = { interval: 0.28, count: 3, field: 4 };
+export const pulseRange = 200;
+export const lightningTiming = { interval: 0.28, count: 3, field: 5.5 };
 export function targetFor(
   p: Driver,
   drivers: Driver[],
@@ -67,10 +67,10 @@ export function targetFor(
     )
       continue;
     const dx = Math.abs(q.x - p.x);
-    if (dx > Math.min(7, 1.65 + d * 0.15)) continue;
-    if (dx * 4 + d < score) {
+    if (q.wreck) continue;
+    if (Math.hypot(dx, d) < score) {
       best = q;
-      score = dx * 4 + d;
+      score = Math.hypot(dx, d);
     }
   }
   return best;
@@ -92,7 +92,14 @@ export class Combat {
     forward = false,
   ) {
     const n = p.slots[i];
-    if (n == null || n < 0 || p.cd || (n === 7 && p.air)) return;
+    if (
+      (p.wreck && n !== 4) ||
+      n == null ||
+      n < 0 ||
+      p.cd ||
+      (n === 7 && p.air)
+    )
+      return;
     p.slots[i] = -1;
     p.cd = 0.6;
     p.uses++;
@@ -131,6 +138,9 @@ export class Combat {
         });
         break;
       case 4:
+        p.hp = 100;
+        p.roll = p.pitch = 0;
+        p.wreck = p.faint = 0;
         p.slow =
           p.stun =
           p.slip =
@@ -161,6 +171,7 @@ export class Combat {
             q === p ||
             !q.online ||
             q.finish ||
+            q.wreck ||
             gap < 0 ||
             Math.hypot(gap, q.x - p.x) > 22 ||
             q.lift > 2
@@ -181,7 +192,7 @@ export class Combat {
       case 6:
         this.storms.push({
           x: p.x,
-          d: p.d + (backward ? -20 : 20),
+          d: p.d + (backward ? -65 : 65),
           owner: p.id,
           age: 0,
           strikes: 0,
@@ -191,7 +202,9 @@ export class Combat {
     }
   }
   step(drivers: Driver[], length: number, dt: number) {
-    for (const p of drivers) p.slow = p.slow <= dt + 1e-8 ? 0 : p.slow - dt;
+    for (const p of drivers)
+      for (const key of ["slow", "faint"] as const)
+        p[key] = Math.max(0, p[key] - dt - 1e-12);
     this.storms = this.storms.filter((a) => {
       a.age += dt;
       while (
@@ -212,6 +225,8 @@ export class Combat {
           if (
             !q.online ||
             q.finish ||
+            q.id === a.owner ||
+            q.wreck ||
             a.affected.includes(q.id) ||
             q.lift > 1.25
           )
@@ -219,6 +234,7 @@ export class Combat {
           if (Math.hypot(q.x - a.x, gapOnTrack(q.d - a.d, length)) > 3.4)
             continue;
           a.affected.push(q.id);
+          damage(q, 32);
           q.slow = 2;
           q.v *= 0.62;
           say(q, "Electrified");
@@ -244,26 +260,36 @@ export class Combat {
             return q.online && !q.finish && d > 0 && d <= pulseRange;
           })
           .map((q) => q.id);
-        b.target = targetFor(owner, drivers, length, b.direction)?.id;
+        const lock = targetFor(owner, drivers, length, b.direction);
+        b.target = lock?.id;
       }
       const target = drivers.find(
         (q) => q.id === b.target && q.online && !q.finish,
       );
       if (target) {
+        b.speed = target.v + 160 * b.direction;
         const distance = gapOnTrack(target.d - b.d, length) * b.direction;
         const eta = clamp(
           distance / Math.max(50, Math.abs(b.speed - target.v)),
           step,
           0.36,
         );
-        b.side = clamp((target.x - b.x) / eta + target.side, -36, 36);
+        // Commit to the intercept for the final stretch so a late swerve can evade it.
+        if (distance > 32 || b.ttl === pulseRange / 160)
+          b.side = clamp((target.x - b.x) / eta + target.side, -42, 42);
       }
       const travel = step * b.speed * b.direction;
       let victim: Driver | undefined,
         nearest = Infinity;
       // Sweep the bolt over this tick and resolve only the first bumper.
       for (const q of drivers) {
-        if (!q.online || q.finish || q === owner || !b.eligible.includes(q.id))
+        if (
+          !q.online ||
+          q.finish ||
+          q.wreck ||
+          q === owner ||
+          !b.eligible.includes(q.id)
+        )
           continue;
         const gap = gapOnTrack(q.d - b.d, length) * b.direction;
         if (q.lift > 1.5 || gap < -2 || gap > travel + 2 || gap >= nearest)
@@ -286,7 +312,9 @@ export class Combat {
           this.emit(q, "block", 1);
         } else {
           owner.hits++;
-          q.stun = 0.85;
+          q.stun = 0.2;
+          q.slow = q.faint = 2;
+          q.v *= 0.7;
           const sign = q.x > b.x ? 1 : q.x < b.x ? -1 : q.x > 0 ? -1 : 1;
           const scale = 1450 / cars[q.car].mass;
           kick(q, sign * 10 * scale, -Math.min(Math.max(0, q.v), 8 * scale));
@@ -316,6 +344,7 @@ export class Combat {
         if (
           !p.online ||
           p.finish ||
+          p.wreck ||
           p.id === a.owner ||
           p.lift > 1 ||
           Math.abs(p.x - a.x) >= 2.3 ||

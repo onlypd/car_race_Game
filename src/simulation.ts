@@ -119,7 +119,7 @@ export class Simulation {
     });
     this.onMessage("reset", (c) => {
       let p = this.get(c);
-      if (p && !p.reset && !p.finish && this.phase === "race") {
+      if (p && !p.wreck && !p.reset && !p.finish && this.phase === "race") {
         p.d = Math.floor(p.d / 25) * 25;
         p.x =
           p.side =
@@ -131,7 +131,8 @@ export class Simulation {
           p.slide =
           p.hit =
             0;
-        p.slow =
+        p.faint =
+          p.slow =
           p.yaw =
           p.travel =
           p.throttle =
@@ -222,6 +223,23 @@ export class Simulation {
         "charge",
       ] as const)
         p[key] = Math.max(0, p[key] - dt);
+      if (p.wreck) {
+        p.wreck = Math.max(0, p.wreck - dt - 1e-12);
+        if (!p.wreck) {
+          p.hp = 60;
+          p.roll =
+            p.rollRate =
+            p.pitchRate =
+            p.slide =
+            p.hit =
+            p.yaw =
+            p.travel =
+              0;
+          p.shield = 2;
+          this.combat.emit(p, "repair", 4);
+        }
+        continue;
+      }
       const lane = ((Number(p.id.slice(3)) % 3) - 1) * 4;
       let ai = p.bot ? pilot(p, t, lane) : null;
       let wake = false;
@@ -256,6 +274,7 @@ export class Simulation {
     }
     for (const p of this.drivers) {
       if (p.finish || !p.online) continue;
+      if (p.wreck) continue;
       let slot = p.slots.indexOf(-1);
       if (slot >= 0 && p.lift < 2.5)
         t.drops.some((a, i) => {
@@ -311,6 +330,17 @@ export class LocalRoom {
       combat: { bolts, patches, storms },
     } = this.game;
     return { drivers, drops, bolts, patches, storms, age: this.remainder };
+  }
+  skipBots() {
+    if (!this.game.get(this)?.finish) return;
+    const batch = () => {
+      if (!this.connection.isOpen || this.game.phase !== "race") return;
+      for (let i = 0; i < 240 && this.game.phase === "race"; i++)
+        this.game.tick(1 / 60);
+      this.game.combat.bursts.length = 0;
+      if (this.game.phase === "race") window.setTimeout(batch, 0);
+    };
+    batch();
   }
   private advanceTo(now: number) {
     if (now <= this.last) return;

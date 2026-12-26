@@ -156,6 +156,8 @@ export function effects(
     stop = halo("#ff260c");
   const white = lit("core", "#fffad8", 2);
   const flame = lit("boost", "#ff7214", 1.1, 0.76);
+  const soot = halo("#54505a");
+  soot.alpha = 0.8;
   const cars = roots.map((root, i) => {
     const field = M.CreateSphere("shield", { diameter: 4.9, segments: 12 }, s);
     field.parent = root;
@@ -193,6 +195,12 @@ export function effects(
     });
     return {
       field,
+      exhaust: Array.from({ length: 4 }, () => {
+        const plume = plane("engine smoke", 1, 1, soot);
+        plume.billboardMode = Mesh.BILLBOARDMODE_ALL;
+        return plume;
+      }),
+      wrecked: false,
       shade,
       brake,
       aura,
@@ -510,6 +518,22 @@ export function effects(
     }
     state.drivers.forEach((p, i) => {
       const a = cars[i];
+      a.exhaust.forEach((m, j) => {
+        const visible = roots[i].isEnabled() && p.hp < 55 && near(p.d) < 90;
+        m.setEnabled(visible);
+        if (!visible) return;
+        const u = (now * (p.wreck ? 1.45 : 1.1) + j * 0.25) % 1;
+        m.position = xyz(
+          p.d + 1.25 - u * Math.min(4, p.v * 0.12),
+          p.x + 0.42 * Math.sin(now * 3 + j) * u,
+          p.lift + 0.95 + u * (p.wreck ? 3.8 : 2),
+        );
+        m.scaling.setAll((0.6 + u * 1.9) * (p.wreck ? 1.6 : 1));
+        m.visibility = (1 - u) * Math.min(1, (65 - p.hp) / 35);
+      });
+      if (p.wreck && !a.wrecked && roots[i].isEnabled())
+        spray(p.d, p.x, gold, 70);
+      a.wrecked = !!p.wreck;
       if (!roots[i].isEnabled()) {
         a.lastD = NaN;
         return;
@@ -640,6 +664,24 @@ export function effects(
       const d = b.d + b.speed * Math.min(age, b.ttl),
         x = b.x + b.side * age;
       head.position = xyz(d, x, 1);
+      const tint = signs[2].solid.emissiveColor;
+      let left = xyz(d, x - 0.2, 1),
+        right = xyz(d, x + 0.2, 1);
+      for (let j = 1; j <= 24; j++) {
+        const u = j / 24,
+          z = d - j * b.direction;
+        const lane =
+          x -
+          (j * b.side) / Math.abs(b.speed) +
+          Math.sin(j * 0.54 - now * 18) * Math.min(1, j * 0.14);
+        const width = 0.21 * (1 - u),
+          y = 1 + 0.2 * Math.sin(j * 0.65 - now * 13);
+        const l = xyz(z, lane - width, y),
+          r = xyz(z, lane + width, y);
+        quad(left, right, r, l, tint, 1 - u);
+        left = l;
+        right = r;
+      }
       head.rotation.y = now * 23;
       tail.position = xyz(
         d - 4.5 * b.direction,

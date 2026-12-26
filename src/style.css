@@ -831,3 +831,48 @@ canvas.turntable {
     font-size: 1rem;
   }
 }
+.health {
+  display: block;
+  width: 9rem;
+  margin: 0.6rem 0 0 auto;
+  font: 700 1rem Barlow;
+  padding-bottom: 0.45rem;
+  background: linear-gradient(
+      to right,
+      currentColor var(--hp),
+      #ffffff40 var(--hp)
+    )
+    bottom/100% 0.3rem no-repeat;
+}
+.faint {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#150916, #040208 62%);
+  opacity: 0;
+  transition: opacity 0.06s;
+}
+.finishbar {
+  position: absolute;
+  left: 50%;
+  bottom: 22vh;
+  transform: translateX(-50%);
+  background: #080b12dd;
+  padding: 0.65rem 1rem;
+  align-items: center;
+  gap: 1rem;
+  white-space: nowrap;
+  border-left: 0.3rem solid var(--hot);
+  z-index: 3;
+}
+.finishbar button {
+  pointer-events: auto;
+  background: var(--hot);
+  padding: 0.55rem 1rem;
+  min-height: 0;
+}
+.cinema .finishbar {
+  bottom: 7vh;
+}
+.cinema > :not(.finishbar) {
+  display: none !important;
+}

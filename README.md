@@ -46,11 +46,11 @@ Steer into bends early. Brake when a warning appears. Staying on the throttle wi
 |---|---|
 |Surge|2.3 seconds of thrust. Save for exits.|
 |Aegis|Block Pulse from either direction for 5 seconds. Wait for the blue field to expire before firing.|
-|Pulse|Fire forward or backward. Pulse homes on a rival within a narrow cone up to 55 m away. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
+|Pulse|Fire forward or backward. Pulse homes on a rival up to 200 m away, committing to its trajectory for the final 32 m. A hit slows and fades the target’s view for 2 seconds. A red dot and name in the mirror signal a rear lock. The first car in its path takes the hit, unless protected by Aegis.|
 |Slick|Throw a purple pod behind you, or ahead using ↑. After 0.32 s it becomes a single-use trap for 9 s. Victims lose grip for 2.4 s. Hold C to watch it land.|
-|Repair|Recover grip, end stun and restore forward speed.|
+|Repair|Restore full health, recover grip, end stun and restore forward speed.|
 |Slingshot|Arm for 10 s. Follow in a rival’s lane at a gap of 4–42 m. Fill the yellow meter with 0.8 s of drafting to launch a 3.4 s boost. Requires a rival.|
-|Lightning|Three strikes hit one spot 20 m ahead or behind at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 4 s. Anyone entering, including the caster, slows for 2 s once per field. Steer around it or clear it on a ramp.|
+|Lightning|Three strikes hit one spot 65 m ahead or behind at 0.28 s intervals. After the third strike, the 3.4 m radius field stays active for 5.5 s. Any rival entering slows for 2 s once per field. Steer around it or clear it on a ramp.|
 |Vault|Leap over hazards and traffic. Wait for the tyres to touch down before jumping again.|
 |Repulsor|Knock rivals within 22 m sideways in the selected direction. Aegis blocks the shock.|
 
@@ -65,6 +65,10 @@ Pickups respawn after 0.7 seconds. All three slots share a 0.6 second cooldown. 
 **One server, simplest deployment.** Use a Node web service that supports persistent WebSockets, for example a Render Web Service. Commit this directory including public/, package.json and package-lock.json to a private repository you control. Exclude node_modules, attachments and ZIPs. In Render create a Web Service from that repository, select Node, set build command `npm ci && npm run build`, start command `npm start`, health check path `/health`, one instance and Node 24. Leave VITE_SERVER and TEST_RATE unset. Allow the provider to set PORT. The process binds 0.0.0.0. Open the resulting HTTPS URL. A sleeping host may need a warm-up visit.
 
 **Separate static host.** Run the same Node service above. Set `VITE_SERVER=wss://your-server.example` in the static hosting build environment. Build with `npm ci && npm run build`. Publish the contents of dist/ at the root of the static HTTPS domain. Keep the server running. If reverse proxying, route all requests including /matchmake, /health and WebSocket upgrade paths to Node and preserve the Host, Upgrade and Connection headers. Use TLS and allow long-lived connections. A static upload alone cannot run a race. Do not use a Cloud workspace preview for sharing with friends.
+
+Each car starts with 100 HP. Impacts and attacks cost HP. Below 55 HP the engine smokes. Below 35 HP the rear diffuser hangs loose. At zero the car is wrecked for two seconds and returns with 60 HP. Use Repair to restore full health immediately.
+
+The finish camera tracks a rolling lap after your time is recorded. Skip fast-forwards remaining local bots. Online, skip follows unfinished racers and Next driver cycles between them.
 
 **Two networks.** Both drivers open the same deployed client URL, select Start engine and choose names and cars in their garages. Driver one selects Create room, sets laps, course and optional bots, and creates the room. Share the six-character code shown beside the copy icon. Driver two selects Join by code, chooses a car, types the code and clicks Join. Both click Ready up. The host clicks Start race. Quick join instead matches open public lobbies and creates one when needed. Host settings on a new public lobby default to Breakwater, 3 laps, no bots on a fresh visit.
 
