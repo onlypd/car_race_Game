@@ -647,10 +647,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       body.parent = root;
       model.meshes[0].parent = body;
       if (p.car >= 8) marque(s, p.car, body, mat);
-      const bumper = -[
-        2.126, 2.03, 2.367, 2.08, 2.01, 2.275, 2.23, 2.15, 1.779, 2.234, 2.234,
-        2.234,
-      ][p.car];
+      const bumper = -cars[p.car].halfLength - (p.car === 8 ? 0 : 0.015);
       // Hinged rear vent. The mount tears loose at low health.
       const vent = M.CreateBox(
         "rear diffuser",
@@ -684,14 +681,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           s,
         );
         plate.parent = body;
-        plate.position.set(
-          0,
-          [
-            0.575, 0.605, 0.55, 0.536, 0.61, 0.71, 0.55, 0.58, 0.884, 0.435,
-            0.47, 0.437,
-          ][p.car],
-          bumper,
-        );
+        plate.position.set(0, p.car === 8 ? 0.884 : 0.474, bumper);
         plate.material = plateMaterial;
       }
       let brakes: PBRMaterial[] = [];
@@ -902,8 +892,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           m.emissiveColor.set(p.braking ? 6 : 1, 0.01, 0.01);
         for (let w of wheels) {
           w.rotationQuaternion = null;
-          w.rotation.x = p.d * 3;
-          if (p.car >= 8 && w.position.z > 0) w.rotation.y = 0.34 * p.steer;
+          w.rotation.x =
+            p.car === 8 ? p.d * 3 : p.d / Math.max(0.25, w.position.y);
+          if (w.position.z > 0) w.rotation.y = 0.34 * p.steer;
         }
       });
       drawEffects(state, me, dt, age);

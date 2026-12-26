@@ -1,3 +1,4 @@
+import { cars as vehicleSpecs } from "./shared";
 import {
   C,
   DynamicTexture,
@@ -446,7 +447,7 @@ export function marque(
   a.material = m;
   a.position.set(
     0,
-    [1.52, 0.677, 0.721, 0.648][car - 8],
-    car === 8 ? -1.8 : -2.23,
+    car === 8 ? 1.52 : vehicleSpecs[car].deck - 0.1,
+    car === 8 ? -1.8 : -vehicleSpecs[car].halfLength - 0.05,
   );
 }

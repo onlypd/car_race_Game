@@ -1234,6 +1234,7 @@ function reconcileLocal(s: any) {
     pred.lift = p.lift;
   }
   pred.slip = p.slip;
+  pred.rail = reconciled.rail;
   pred.tow = p.tow;
   pred.heal = p.heal;
   pred.reset = p.reset;

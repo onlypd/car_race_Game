@@ -19,6 +19,26 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 
 The garage has 12 vehicles. Bajra Turbo is a lightweight three-wheel auto with the strongest launch. Veloce V12, M Touring and Carrera Club have distinct bodywork, trim, gearing and handling. Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. All eight circuits have ramps and portrait billboards.
 
+### Vehicle weights
+
+The 11 cars are original Blender designs. Their in-game masses use published curb weights of comparable production vehicles. Where a reference lists a range, the table identifies the chosen end. These are gameplay references, not measurements of the fictional cars. Engine performance and grip remain arcade tuning. Bajra Turbo keeps its existing model and 920 kg game setting.
+
+|Car|Mass (kg)|Reference|
+|---|---:|---|
+|Kestrel S|1,270|[Toyota 86, second generation, low end](https://en.wikipedia.org/wiki/Toyota_86)|
+|Vector LX|990|[Mazda MX-5 ND1, 1.5 manual](https://en.wikipedia.org/wiki/Mazda_MX-5_\(ND\))|
+|Baron V8|1,922|[Dodge Challenger SRT Demon, 2018](https://en.wikipedia.org/wiki/Dodge_Challenger_\(2008\))|
+|Rook 440|1,583|[Ford Mustang, sixth generation, low end](https://en.wikipedia.org/wiki/Ford_Mustang_\(sixth_generation\))|
+|Terra RS|1,280|[Toyota GR Yaris, high end](https://en.wikipedia.org/wiki/Toyota_GR_Yaris)|
+|Kodiak X|1,510|[Subaru WRX, second standalone generation, low end](https://en.wikipedia.org/wiki/Subaru_WRX)|
+|Siren GT|1,565|[Ferrari 458](https://en.wikipedia.org/wiki/Ferrari_458)|
+|Nova R|1,419|[McLaren 720S Coupé](https://en.wikipedia.org/wiki/McLaren_720S)|
+|Veloce V12|1,731|[Lamborghini Aventador LP 700-4, European with fluids](https://en.wikipedia.org/wiki/Lamborghini_Aventador)|
+|M Touring|1,605|[BMW M3 E90 manual sedan](https://en.wikipedia.org/wiki/BMW_M3)|
+|Carrera Club|1,450|[Porsche 911 992 GT3, European specification](https://en.wikipedia.org/wiki/Porsche_911_\(992\))|
+
+Run `blender -b -t 3 -P tools/fleet.py` to rebuild the 11 cars. The generator skips slot 8. Match dimensions in `src/shared.ts` to the generator profiles when changing body sizes.
+
 ## Drive
 
 On phones and tablets, **Settings → Touch controls** defaults to Auto (arrows). Choose Wheel to drag sideways for proportional steering. Lifting your thumb centers the wheel. Hold Gas to accelerate, Brake to stop or reverse, and Drift while turning. Look shows the rear camera and Reset recovers your car.

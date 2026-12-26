@@ -19,7 +19,7 @@ Run `npm run laps` for the measurements. These are automated standing starts wit
 
 ## Impact and item checks
 
-Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 5.15° of roll and moved 1.23 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
+Run `npm run physics` without a server. A Baron V8 (1,922 kg) hitting a Vector LX (990 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 8.18 m/s. It reached 5.53° of roll and moved 1.47 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.26 m/s of forward speed, while a 15 m/s approach left 35.12 m/s.
 
 The outside-rail test starts at 68 m/s with steering initially pointed at the wall. All 12 vehicles must pull at least 0.5 m clear within half a second on both of the tightest left and right turns on four circuits. The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
 

@@ -1,21 +1,30 @@
 export const clamp = (n: number, a = -1, b = 1) => Math.max(a, Math.min(n, b)),
   mod = (n: number, l: number) => ((n % l) + l) % l;
 export const cars = [
-  ["Kestrel S", 1340, 14, 276, 27, 1.03, 6, 5],
-  ["Vector LX", 1130, 15, 265, 26, 1.09, 7, 6],
-  ["Baron V8", 1820, 17, 292, 24, 1.07, 6.4, 5.7],
-  ["Rook 440", 1740, 16, 286, 25, 1.09, 6.5, 5.8],
-  ["Terra RS", 1490, 15, 260, 30, 1.22, 7.5, 7],
-  ["Kodiak X", 1680, 16, 268, 29, 1.17, 6.5, 6.7],
-  ["Siren GT", 1420, 16, 307, 28, 1.1, 6.6, 5.9],
-  ["Nova R", 1280, 15, 315, 26, 1.1, 6.8, 6],
+  ["Kestrel S", 1270, 14, 276, 27, 1.03, 6, 5],
+  ["Vector LX", 990, 15, 265, 26, 1.09, 7, 6],
+  ["Baron V8", 1922, 17, 292, 24, 1.07, 6.4, 5.7],
+  ["Rook 440", 1583, 16, 286, 25, 1.09, 6.5, 5.8],
+  ["Terra RS", 1280, 15, 260, 30, 1.22, 7.5, 7],
+  ["Kodiak X", 1510, 16, 268, 29, 1.17, 6.5, 6.7],
+  ["Siren GT", 1565, 16, 307, 28, 1.1, 6.6, 5.9],
+  ["Nova R", 1419, 15, 315, 26, 1.1, 6.8, 6],
   ["Bajra Turbo", 920, 23, 328, 32, 1.19, 7.8, 6.6],
-  ["Veloce V12", 1510, 18.2, 340, 31, 1.14, 6.8, 6],
-  ["M Touring", 1610, 16.9, 306, 30, 1.14, 6.5, 5.3],
-  ["Carrera Club", 1390, 17.6, 324, 32, 1.17, 7, 6.1],
+  ["Veloce V12", 1731, 18.2, 340, 31, 1.14, 6.8, 6],
+  ["M Touring", 1605, 16.9, 306, 30, 1.14, 6.5, 5.3],
+  ["Carrera Club", 1450, 17.6, 324, 32, 1.17, 7, 6.1],
 ].map(([name, m, a, v, b, g, s, r], i) => ({
   name: String(name),
   mass: +m,
+  halfLength: [
+    2.13, 1.96, 2.47, 2.38, 2, 2.31, 2.245, 2.27, 1.779, 2.38, 2.32, 2.245,
+  ][i],
+  halfWidth: [
+    0.91, 0.87, 0.99, 0.96, 0.92, 0.93, 0.974, 0.97, 1, 1.01, 0.925, 0.96,
+  ][i],
+  deck: [0.83, 0.75, 0.96, 0.87, 0.99, 0.97, 0.79, 0.8, 1.52, 0.81, 0.92, 0.77][
+    i
+  ],
   acc: +a,
   max: +v,
   brake: +b,
@@ -24,7 +33,7 @@ export const cars = [
   recovery: +r,
   type:
     ["Street", "Muscle", "Rally", "Super"][i >> 1] ||
-    ["Auto rickshaw", "Lamborghini", "BMW", "Porsche"][i - 8],
+    ["Auto rickshaw", "V12 Supercar", "Sport sedan", "GT Coupe"][i - 8],
   color: [
     "#ff5725",
     "#ffd240",
@@ -414,28 +423,31 @@ export function kick(p: Driver, lateral: number, forward: number) {
 export const gapOnTrack = (d: number, length: number) =>
   mod(d + length / 2, length) - length / 2;
 
-// Two parallel capsules, 2 m wide by 4.25 m long. Rounded bumpers
+// Parallel capsules fitted to the vehicle bodies. Rounded bumpers
 // convert off-centre shunts into lateral impulses. Settle overlap even
 // when the cars are separating, without applying a second impulse.
 export function collide(a: Driver, b: Driver, length: number) {
   if (a.wreck || b.wreck || a.pulseLock || b.pulseLock) return;
   if (Math.abs(a.lift - b.lift) > 1.45) return;
   const dx = b.x - a.x;
-  if (Math.abs(dx) >= 2) return;
+  const width = cars[a.car].halfWidth + cars[b.car].halfWidth;
+  const span = cars[a.car].halfLength + cars[b.car].halfLength;
+  if (Math.abs(dx) >= width) return;
   const gap = gapOnTrack(b.d - a.d, length);
-  if (Math.abs(gap) >= 4.25) return;
+  if (Math.abs(gap) >= span) return;
   // A head-on pair can close just over 2 m per step. Use the
   // bumper normal if they entered the straight section in one step.
   const fast = (a.v - b.v) * Math.sign(gap) > 100 && Math.abs(gap) > 1.9;
-  const dz = Math.sign(gap) * Math.max(fast ? 0.5 : 0, Math.abs(gap) - 2.25);
+  const dz =
+    Math.sign(gap) * Math.max(fast ? 0.5 : 0, Math.abs(gap) - (span - width));
   const r = Math.hypot(dx, dz);
-  if (r >= 2) return;
+  if (r >= width) return;
   const nx = r ? dx / r : a.id < b.id ? 1 : -1,
     nz = r ? dz / r : 0;
   const ma = cars[a.car].mass,
     mb = cars[b.car].mass,
     f = mb / (ma + mb);
-  const depth = 2 - r;
+  const depth = width - r;
   a.x = clamp(a.x - depth * nx * f, -8, 8);
   b.x = clamp(b.x + depth * nx * (1 - f), -8, 8);
   a.d -= depth * nz * f;
@@ -461,7 +473,7 @@ function barrier(p: Driver, edge: number, normal: number, dt: number) {
   const outward = -normal * Math.sign(p.v) * p.yaw;
   if (outward > 0) {
     p.v *= Math.exp(-dt * (0.42 + outward * 0.85));
-    p.yaw *= Math.exp(-dt * 2.8 - speed * 0.024);
+    p.yaw = clamp(p.yaw * Math.exp(-dt * 2.8 - speed * 0.024), -0.16, 0.16);
   }
   // Do not suppress countersteering on successive barrier contacts.
   if (p.steer * normal < 0) p.steer *= 0.35;
@@ -538,14 +550,26 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     (!p.slow ? (p.tow ? 38 : p.boost ? 24 : 0) : 0) -
     dir * Math.min(rolling, speed / dt);
   const next = clamp(p.v + force * dt, -13, Math.max(vmax, p.v - 13 * dt));
+  // Use the nearest actual barrier face, including the central divider.
+  const segment = mod(p.d, track.len);
+  const split = track.id === 4 && segment >= 4240 && segment < 4530;
+  const left = split && p.x > 2 ? 3.1 : -8;
+  const right = split && p.x <= 2 ? 0.9 : 8;
+  const normal = p.x - left < right - p.x ? 1 : -1;
+  const clearance = Math.min(p.x - left, right - p.x);
+  const inwardInput = input.turn * normal > 0;
+  p.rail =
+    inwardInput && clearance < 1.5
+      ? clearance < 0.12
+        ? 0.38
+        : Math.max(0, p.rail - dt)
+      : 0;
+  const escape = !p.air && p.rail > 0;
+  if (escape) {
+    p.slide = 0;
+    p.steer = normal * Math.max(normal * p.steer, Math.abs(input.turn) * 0.75);
+  }
   const traction = p.air ? 0 : 1 - 0.94 * clamp(p.slide / 0.24, 0, 1);
-  const inwardInput = input.turn * p.x < 0;
-  p.rail = inwardInput
-    ? Math.abs(p.x) >= 7.94
-      ? 0.32
-      : Math.max(0, p.rail - dt)
-    : 0;
-  const escape = !p.air && p.rail > 0 && Math.abs(p.x) > 6.5;
   const rate =
     steeringRate(p, track) *
     p.steer *
@@ -554,9 +578,14 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     (escape ? 1 : traction);
   if (escape) {
     // Restore wheel authority when the outside rail is carrying the car through a tight turn.
-    const inward = -Math.sign(p.x);
-    p.yaw = inward * Math.max(0, inward * p.yaw);
-    p.slide = Math.min(0.04, p.slide);
+    const inward = normal;
+    p.yaw =
+      inward *
+      Math.max(
+        0.19 * Math.abs(input.turn) * (1 - clamp(speed / 25, 0, 1)),
+        inward * p.yaw,
+      );
+
     p.yaw +=
       inward *
       Math.abs(input.turn) *
@@ -575,8 +604,7 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const wanted = approach(p.side, p.v * Math.sin(p.yaw), response) - p.side;
   let lateral = p.side + clamp(wanted, -lateralLimit, lateralLimit);
   if (escape) {
-    const normal = -Math.sign(p.x);
-    const release = Math.min(3.6, speed * 0.085) * Math.abs(input.turn);
+    const release = Math.min(5, speed * 0.25) * Math.abs(input.turn);
     lateral =
       normal *
       Math.max(

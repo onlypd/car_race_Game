@@ -20,14 +20,14 @@ function driver(id: string, car = 0, x = 0, d = 100, v = 45) {
 const close = (a: number, b: number) =>
   assert(Math.abs(a - b) < 1e-7, `${a} != ${b}`);
 {
-  const a = driver("heavy", 2, -0.95),
-    b = driver("light", 1, 0.95);
+  const a = driver("heavy", 2, -0.9),
+    b = driver("light", 1, 0.9);
   a.side = 10;
   const momentum = () => cars[a.car].mass * a.side + cars[b.car].mass * b.side;
   const before = momentum();
   collide(a, b, t.len);
   close(momentum(), before);
-  close(b.x - a.x, 2);
+  close(b.x - a.x, cars[a.car].halfWidth + cars[b.car].halfWidth);
   assert(b.impact > a.impact && a.impact > 0);
   const launch = b.side;
   const origin = b.x;
@@ -43,7 +43,7 @@ const close = (a: number, b: number) =>
       b.slide === 0 &&
       Math.abs(b.roll) < 0.005,
   );
-  console.log("10 m/s sideswipe, 1820 kg into 1130 kg", {
+  console.log("10 m/s sideswipe, 1922 kg into 990 kg", {
     launch,
     rollDegrees: (roll * 180) / Math.PI,
     slideDistance: b.x - origin,
@@ -300,7 +300,7 @@ console.log(
   console.log("Barrier drag and steering recovery passed");
 }
 
-for (const i of [0, 5, 6, 7]) {
+for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) {
   const track = circuit(i);
   for (const turn of [-1, 1]) {
     let d = 0;
@@ -316,7 +316,7 @@ for (const i of [0, 5, 6, 7]) {
     }
   }
 }
-console.log("96 outside barrier recoveries with held throttle passed");
+console.log("192 outside barrier recoveries with held throttle passed");
 {
   const game = new Simulation({ track: 0, laps: 1 });
   const p = driver("player"),
@@ -407,3 +407,25 @@ for (const dir of [-1, 1]) {
   }
   assert.equal(a.hits, 1, "200 m moving target, direction " + dir);
 }
+// A stopped car pointing into a barrier must be able to pull away,
+// including the two faces of the split road on Metro Afterhours.
+for (const [course, d, x, normal] of [
+  [0, 100, 8, -1],
+  [0, 100, -8, 1],
+  [4, 4310, 3.1, 1],
+  [4, 4310, 0.9, -1],
+]) {
+  const track = circuit(course);
+  for (let car = 0; car < cars.length; car++) {
+    const p = driver("pinned", car, x, d, 0);
+    p.yaw = -normal * 1.2;
+    p.steer = -normal;
+    p.slide = 0.5;
+    for (let i = 0; i < 60; i++) move(p, { ...drive, turn: normal }, track, dt);
+    assert(
+      (p.x - x) * normal > 0.85 && p.d > d + 2,
+      JSON.stringify({ course, car, x, end: p.x, v: p.v }),
+    );
+  }
+}
+console.log("48 stopped barrier and central divider recoveries passed");
