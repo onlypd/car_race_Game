@@ -17,19 +17,20 @@ Press **Start engine**, pick Bot race, choose a car, enter a driver name, select
 
 ## New circuits and vehicles
 
-Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. The eight original circuits have ramps and portrait billboards. Apricot Hill Raceway is the ninth circuit. Its 3.85 km path follows the uploaded road mesh, with a narrower driveable surface and the original pit straight.
+Mumbai Switchback is a tight city course with tricolour gateways and chai stalls. Glacier Crown and Inferno Rift feature ice and lava, mountain roads and flying dragons. The eight original circuits have ramps and portrait billboards. Apricot Hill Raceway is the ninth circuit. Its 3.85 km path follows the uploaded road mesh, with banked road heights and separate left and right barriers sampled with `blender -b -P tools/apricot.py` and the original pit straight.
 
 ### Garage
 
 |Vehicle and reference trim|Engine (cc)|Mass (kg)|0–100 km/h (s)|Top speed (km/h)|
 |---|---:|---:|---:|---:|
 |[Porsche 911 Carrera 4S](https://en.wikipedia.org/wiki/Porsche_911_(991)), 991 PDK|3800|1465|4.30|297|
-|[Suzuki Ciaz](https://en.wikipedia.org/wiki/Suzuki_Ciaz), 1.5 petrol manual|1462|1050|11.00|175|
-|[Fortuner](https://en.wikipedia.org/wiki/Toyota_Fortuner), 2.8 diesel automatic 4×4|2755|2135|9.85|190|
+|[Suzuki Ciaz](https://en.wikipedia.org/wiki/Suzuki_Ciaz), 1.5 petrol manual|1462|1050|5.87|235|
+|[Fortuner](https://en.wikipedia.org/wiki/Toyota_Fortuner), 2.8 diesel automatic 4×4|2755|2135|5.72|245|
 |F1 2022 Generic, V6 hybrid|1600|798|2.62|350|
-|Bajra Turbo, petrol auto rickshaw|236|400|6.33 to 40 km/h|65|
+|Bajra Turbo, fictional Overdrive|236|400|2.25|370|
+|Ford Police Interceptor Utility 2020, EcoBoost|2956|2230|5.20|260|
 
-These are simulation settings. Trim weights and peak performance vary. The F1 and fictional rickshaw use representative specifications. Sprint times are measured in game from rest on a flat straight without boosts. See `src/vehicles.ts` for the braking, steering, roll, grip and slide tuning. Combat and boosts retain arcade physics.
+The garage filters by Sports, Sedan, SUV, Formula and Special. The Ciaz, Fortuner and police SUV have arcade tuning. The rickshaw is the fastest vehicle. These are simulation settings. Trim weights and peak performance vary. The F1 and fictional rickshaw use representative specifications. Sprint times are measured in game from rest on a flat straight without boosts. See `src/vehicles.ts` for the braking, steering, roll, grip and slide tuning. Combat and boosts retain arcade physics.
 
 See [model credits](public/CREDITS.txt). The original F1 GLB is distributed unchanged under CC BY-NC-ND 4.0 for noncommercial play only. To rebuild the sedan or SUV, run Blender with `-b --disable-autoexec -P tools/ciaz.py -- /path/to/original.glb` or use `tools/fortuner.py` with the Legender source. Use `tools/fleet.py` for the rickshaw.
 

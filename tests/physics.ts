@@ -316,13 +316,16 @@ for (const i of routes.keys()) {
     for (let j = 1; j < track.len; j++)
       if (turn * track.bend(j) > turn * track.bend(d)) d = j;
     for (let car = 0; car < cars.length; car++) {
-      const p = driver("rail", car, -track.edge * turn, d, 68);
+      const edge = turn > 0 ? -track.bounds(d).left : track.bounds(d).right;
+      const p = driver("rail", car, -edge * turn, d, 68);
       p.yaw = -turn * 0.25;
       p.steer = -turn;
       p.slide = 0.5;
       for (let j = 0; j < 30; j++) move(p, { ...drive, turn }, track, dt);
       assert(
-        p.x * turn > -track.edge + 0.5,
+        (turn > 0
+          ? p.x - track.bounds(p.d).left
+          : track.bounds(p.d).right - p.x) > 0.5,
         JSON.stringify({ i, car, turn, x: p.x }),
       );
     }
@@ -449,3 +452,17 @@ console.log(
   cars.length * 4,
   "stopped barrier and central divider recoveries passed",
 );
+
+{
+  const hill = circuit(8);
+  // The previous fixed rails trapped cars here even on the open shoulder.
+  assert(hill.bounds(600).left < -9 && hill.bounds(600).right > 9);
+  assert(hill.pose(600, 6).y - hill.pose(600, -6).y > 1);
+  for (const x of [-8, 8]) {
+    const p = driver("shoulder", 5, x, 600, 18);
+    move(p, drive, hill, dt);
+    assert(Math.abs(p.x - x) < 0.05 && !p.contacts && p.hp === 100);
+  }
+  assert.deepEqual(hill.bounds(-0.5), hill.bounds(hill.len - 0.5));
+  console.log("Apricot Hill bank, shoulder clearance and start seam passed");
+}

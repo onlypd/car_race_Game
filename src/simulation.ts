@@ -211,7 +211,7 @@ export class Simulation {
     if (this.time < 0) return;
     this.phase = "race";
     const t = this.track;
-    this.combat.step(this.drivers, t.len, dt);
+    this.combat.step(this.drivers, t.len, dt, t);
     for (let i = 0; i < this.drops.length; i++)
       this.drops[i] = this.drops[i] <= dt + 1e-8 ? 0 : this.drops[i] - dt;
     for (const p of this.drivers) {
@@ -275,7 +275,7 @@ export class Simulation {
       if (p.finish || !p.online) continue;
       for (let j = i + 1; j < this.drivers.length; j++) {
         const q = this.drivers[j];
-        if (q.online && !q.finish) collide(p, q, t.len);
+        if (q.online && !q.finish) collide(p, q, t.len, t);
       }
     }
     for (const p of this.drivers) {

@@ -428,3 +428,5 @@ ciaz.glb • CC BY 4.0, scaled, reduced polygons, revised materials and wheel pi
 Apricot Hill Raceway • Gran Turismo 3 A-Spec, Polyphony Digital / Sony Computer Entertainment
 apricot.glb • User-supplied source/apricot.glb (GT3 Revisited), unchanged.
 view8.webp • In-game capture. Circuit geometry and textures belong to their respective owners.
+
+Ford Police Interceptor Utility 2020 • User-supplied Ford_Police_Interceptor_Utility_2020_lights.glb. Scaled, simplified and given wheel pivots in tools/ford.py. Original creator and licensing information absent from archive.

@@ -894,9 +894,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         root.position = pos;
         let h = t.pose(p.d).h;
         root.rotation.set(
-          -Math.atan2(xyz(p.d + 2).y - xyz(p.d - 2).y, 4),
+          -Math.atan2(xyz(p.d + 2, p.x).y - xyz(p.d - 2, p.x).y, 4),
           h + p.yaw,
-          0,
+          t.id === 8
+            ? Math.atan2(xyz(p.d, p.x + 1).y - xyz(p.d, p.x - 1).y, 2)
+            : 0,
         );
         body.rotation.set(
           p.pitch +
@@ -944,14 +946,17 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       // swings out under counter-steer.
       const tangent = t.pose(me.d).h;
       const x = me.x - sign * distance * Math.sin(follow - tangent);
-      if (Math.abs(x) > 8.5) {
-        const dx = clamp(x, -8.5, 8.5) - me.x;
+      const { left, right } = t.bounds(me.d - sign * distance);
+      if (x < left - 0.5 || x > right + 0.5) {
+        const dx = clamp(x, left - 0.5, right + 0.5) - me.x;
         const dz = -sign * Math.sqrt(Math.max(0, distance ** 2 - dx ** 2));
         p.x = center.x + dx * Math.cos(tangent) + dz * Math.sin(tangent);
         p.z = center.z - dx * Math.sin(tangent) + dz * Math.cos(tangent);
       }
       p.y =
-        xyz(me.d - sign * distance).y + me.lift * 0.8 + (tall ? 3.15 : 2.46);
+        xyz(me.d - sign * distance, me.x).y +
+        me.lift * 0.8 +
+        (tall ? 3.15 : 2.46);
       cam.position = p;
       const target = center.add(dir.scale(sign * 17));
       target.y =

@@ -1,3 +1,4 @@
+import surface from "./surface.json";
 import { apricot } from "./apricot";
 import { cars } from "./vehicles";
 export { cars };
@@ -247,6 +248,24 @@ export function circuit(id: number) {
   }
   const bends = path.map((_, i) => Math.sin(angle(i + 7) - angle(i - 7)) / 14);
   const bend = (d: number) => bends[mod(Math.round(d), len)];
+  function bounds(d: number) {
+    if (id !== 8) return { left: -8, right: 8 };
+    const i = Math.floor(d),
+      u = d - i,
+      a = surface[mod(i, len)],
+      b = surface[mod(i + 1, len)];
+    return {
+      left: -(a[0] * (1 - u) + b[0] * u),
+      right: a[1] * (1 - u) + b[1] * u,
+    };
+  }
+  // Baked cross sections store centimetres above the centre line at 2 m intervals.
+  function offset(i: number, x: number) {
+    const row = surface[mod(i, len)],
+      k = clamp(x / 2 + 8, 0, 16),
+      j = Math.min(15, Math.floor(k));
+    return (row[j + 2] + (row[j + 3] - row[j + 2]) * (k - j)) * 0.01;
+  }
   function pose(d: number, x = 0) {
     let f = Math.floor(d),
       p = at(f),
@@ -256,7 +275,10 @@ export function circuit(id: number) {
     return {
       x: p.x + (q.x - p.x) * u + x * Math.cos(h),
       z: p.z + (q.z - p.z) * u - x * Math.sin(h),
-      y: p.y + (q.y - p.y) * u,
+      y:
+        p.y +
+        (q.y - p.y) * u +
+        (id === 8 ? offset(f, x) * (1 - u) + offset(f + 1, x) * u : 0),
       h,
     };
   }
@@ -285,7 +307,7 @@ export function circuit(id: number) {
   if (id === 5)
     for (const d of [1160, 2550, 3860])
       ramps.push({ d, x: d === 2550 ? -4.6 : 4.6 });
-  return { len, path, pose, bend, drops, ramps, id, edge: id === 8 ? 6.35 : 8 };
+  return { len, path, pose, bend, drops, ramps, id, bounds };
 }
 export type Track = ReturnType<typeof circuit>;
 export const blank = () => ({ gas: 0, brake: 0, turn: 0, drift: false });
@@ -396,7 +418,7 @@ export const gapOnTrack = (d: number, length: number) =>
 // Parallel capsules fitted to the vehicle bodies. Rounded bumpers
 // convert off-centre shunts into lateral impulses. Settle overlap even
 // when the cars are separating, without applying a second impulse.
-export function collide(a: Driver, b: Driver, length: number) {
+export function collide(a: Driver, b: Driver, length: number, track?: Track) {
   if (a.wreck || b.wreck || a.pulseLock || b.pulseLock) return;
   if (Math.abs(a.lift - b.lift) > 1.45) return;
   const dx = b.x - a.x;
@@ -418,8 +440,10 @@ export function collide(a: Driver, b: Driver, length: number) {
     mb = cars[b.car].mass,
     f = mb / (ma + mb);
   const depth = width - r;
-  a.x = clamp(a.x - depth * nx * f, -8, 8);
-  b.x = clamp(b.x + depth * nx * (1 - f), -8, 8);
+  const l = track?.bounds(a.d),
+    rb = track?.bounds(b.d);
+  a.x = clamp(a.x - depth * nx * f, l?.left ?? -8, l?.right ?? 8);
+  b.x = clamp(b.x + depth * nx * (1 - f), rb?.left ?? -8, rb?.right ?? 8);
   a.d -= depth * nz * f;
   b.d += depth * nz * (1 - f);
   const closing = (a.side - b.side) * nx + (a.v - b.v) * nz;
@@ -432,12 +456,20 @@ export function collide(a: Driver, b: Driver, length: number) {
   kick(a, -nx * impulse * f, -nz * impulse * f);
   kick(b, nx * impulse * (1 - f), nz * impulse * (1 - f));
 }
-function barrier(p: Driver, edge: number, normal: number, dt: number) {
+function barrier(
+  p: Driver,
+  edge: number,
+  normal: number,
+  dt: number,
+  solid = true,
+) {
   p.x = edge;
   const speed = -p.side * normal;
   if (speed <= 0) return;
   const loss = Math.min(0.33, 0.003 * speed + 0.015 * Math.max(0, speed - 2));
-  kick(p, normal * speed * 1.28, -p.v * loss);
+  // Open runoff has a soft limit. Only a measured wall can cause impact damage.
+  if (solid) kick(p, normal * speed * 1.28, -p.v * loss);
+  else p.side = 0;
   // A glancing blow removes some outward yaw. Sustained contact
   // scrubs speed until the driver steers away from the rail.
   const outward = -normal * Math.sign(p.v) * p.yaw;
@@ -530,14 +562,14 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   // Use the nearest actual barrier face, including the central divider.
   const segment = mod(p.d, track.len);
   const split = track.id === 4 && segment >= 4240 && segment < 4530;
-  const edge = track.edge;
-  const left = split && p.x > 2 ? 3.1 : -edge;
-  const right = split && p.x <= 2 ? 0.9 : edge;
+  const limits = track.bounds(p.d);
+  const left = split && p.x > 2 ? 3.1 : limits.left;
+  const right = split && p.x <= 2 ? 0.9 : limits.right;
   const normal = p.x - left < right - p.x ? 1 : -1;
   const clearance = Math.min(p.x - left, right - p.x);
   const inwardInput = input.turn * normal > 0;
   p.rail =
-    inwardInput && clearance < 1.5
+    inwardInput && (clearance < 1.5 || (track.id === 8 && p.rail > 0))
       ? clearance < 0.12
         ? 0.38
         : Math.max(0, p.rail - dt)
@@ -622,8 +654,11 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
       if (section < 4260) p.boost = 2;
     } else if (p.x > 0.9) barrier(p, 0.9, -1, dt);
   }
-  if (Math.abs(p.x) > edge)
-    barrier(p, Math.sign(p.x) * edge, -Math.sign(p.x), dt);
+  const walls = track.bounds(p.d);
+  const profile =
+    track.id === 8 ? surface[mod(Math.round(p.d), track.len)] : undefined;
+  if (p.x < walls.left) barrier(p, walls.left, 1, dt, profile?.[19] !== 0);
+  if (p.x > walls.right) barrier(p, walls.right, -1, dt, profile?.[20] !== 0);
   if (p.drifting && Math.abs(p.yaw - p.travel) > 0.045)
     p.driftMetres += Math.max(0, p.d - oldD);
   // Ramp height and ballistic flight are both relative to the deck.
@@ -664,6 +699,20 @@ export function pilot(p: Driver, t: Track, lane = 0): Input {
       ),
     );
   }
+  // Keep jumping bots within the clear landing distance after each ramp.
+  if (c.max > 350)
+    for (const ramp of t.ramps) {
+      const ahead = gapOnTrack(ramp.d - p.d, t.len);
+      if (
+        ahead >= -jump.length &&
+        ahead < 190 &&
+        Math.abs(lane - ramp.x) < jump.halfWidth
+      )
+        limit = Math.min(
+          limit,
+          Math.sqrt(80 ** 2 + Math.max(0, ahead - 15) * c.brake),
+        );
+    }
   const aim = clamp((lane - p.x) * 0.055, -0.35, 0.35);
   const feed = t.bend(p.d + p.v * 0.11) * roadSpeed(p, t);
   const correction = (aim - p.yaw) * 4.8 - 0.8 * p.travel;

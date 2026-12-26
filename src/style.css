@@ -1183,3 +1183,42 @@ canvas.turntable {
     bottom: auto;
   }
 }
+.garage .classes {
+  display: flex;
+  gap: 0.18rem;
+  margin-bottom: 0.7rem;
+}
+.garage .classes button {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  padding: 0.5em 0.1em;
+  height: auto;
+  font-size: clamp(8px, 1vw, 14px);
+  background: #ffffff0c;
+  color: #bbc4d6;
+  border: 0;
+}
+.garage .classes button[aria-pressed="true"],
+.garage .classes button:hover {
+  background: var(--hot);
+  color: #090b11;
+}
+.garagebox h3 {
+  font-size: clamp(1.15rem, 2vw, 2.2rem);
+}
+@media (max-height: 700px) {
+  .garagebox {
+    padding: 0.6rem;
+  }
+  .garage .stats {
+    margin-top: 0.35rem;
+    gap: 0.1rem 0.45rem;
+  }
+  .garage .classes {
+    margin-bottom: 0.3rem;
+  }
+  .garagebox h3 {
+    font-size: 1.25rem;
+  }
+}

@@ -223,7 +223,12 @@ export class Combat {
         break;
     }
   }
-  step(drivers: Driver[], length: number, dt: number) {
+  step(
+    drivers: Driver[],
+    length: number,
+    dt: number,
+    track?: import("./shared").Track,
+  ) {
     for (const p of drivers)
       for (const key of ["slow", "pulseLock"] as const)
         p[key] = Math.max(0, p[key] - dt - 1e-12);
@@ -301,7 +306,12 @@ export class Combat {
         const eta = clamp(distance / closing, step, 0.22);
         // Aim within the rails and keep the final 24 m dodgeable.
         if (distance > 24 || b.ttl === pulseRange / 160) {
-          const intercept = clamp(target.x + target.side * eta, -8, 8);
+          const walls = track?.bounds(target.d);
+          const intercept = clamp(
+            target.x + target.side * eta,
+            walls?.left ?? -8,
+            walls?.right ?? 8,
+          );
           b.side = clamp((intercept - b.x) / eta, -48, 48);
         }
       }
@@ -353,7 +363,13 @@ export class Combat {
       b.d += travel * b.direction;
       b.x += b.side * step;
       b.ttl -= dt;
-      if (b.ttl > 0 && Math.abs(b.x) < 9) return true;
+      const bounds = track?.bounds(b.d);
+      if (
+        b.ttl > 0 &&
+        b.x > (bounds?.left ?? -8) - 1 &&
+        b.x < (bounds?.right ?? 8) + 1
+      )
+        return true;
       this.emit(b, "hit", 2);
       say(owner, "Pulse missed");
       return false;

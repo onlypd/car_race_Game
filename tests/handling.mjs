@@ -20,7 +20,7 @@ try {
   for (const a of [
     "menu",
     "mode1",
-    "prev",
+    "class5",
     "choose",
     "prev",
     "prev",

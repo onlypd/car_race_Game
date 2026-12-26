@@ -16,7 +16,7 @@ Each original course uses the same downloaded Poly Haven Asphalt 02 surface (roa
 |Inferno Rift|5,299.99 m|94.22 s|sky7 • rock_largeA|
 |Apricot Hill Raceway|3,848.99 m|87.10 s|sky0 • apricot (embedded road and scenery)|
 
-Run `npm run laps` for standing starts at 60 Hz with the racing line pilot and combat disabled. The table shows the Porsche. The test requires all five vehicles to complete all nine tracks without wall contacts.
+Run `npm run laps` for standing starts at 60 Hz with the racing line pilot and combat disabled. The table shows the Porsche. The test requires all six vehicles to complete all nine tracks without wall contacts.
 
 ## Impact and item checks
 

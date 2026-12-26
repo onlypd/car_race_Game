@@ -221,21 +221,35 @@ function menu() {
       "</div>",
   );
 }
+const categories = ["All", ...new Set(cars.map((c) => c.category))];
+let category = "All";
 function garage() {
   page = "garage";
   let c = cars[car];
+  const single =
+    category !== "All" &&
+    cars.filter((v) => v.category === category).length === 1;
   shell(
     "Garage",
-    '<canvas class="turntable" aria-label="Rotating vehicle preview"></canvas><div class="panel garagebox"><div class="row">' +
-      small("prev", "chevron-left") +
+    '<canvas class="turntable" aria-label="Rotating vehicle preview"></canvas><div class="panel garagebox"><nav class="classes" aria-label="Vehicle category">' +
+      categories
+        .map(
+          (key, i) =>
+            `<button data-a="class${i}" aria-pressed="${key === category}">${key}</button>`,
+        )
+        .join("") +
+      '</nav><div class="row">' +
+      (single ? "<span></span>" : small("prev", "chevron-left")) +
       "<div><label>" +
+      c.category +
+      " · " +
       c.type +
       " &nbsp; / &nbsp; " +
       String(car + 1).padStart(2, "0") +
       "</label><h3>" +
       c.name +
       "</h3></div>" +
-      small("next", "chevron-right") +
+      (single ? "<span></span>" : small("next", "chevron-right")) +
       '</div><div class="stats">' +
       [
         "Speed|" + c.max + " km/h",
@@ -1020,6 +1034,13 @@ function act(a: string) {
     bots = mode === "0" ? 7 : 0;
     garage();
   }
+  if (page === "garage" && a.startsWith("class")) {
+    category = categories[Number(a.slice(5))];
+    if (category !== "All" && cars[car].category !== category)
+      car = cars.findIndex((c) => c.category === category);
+    garage();
+    return;
+  }
   if (a === "choose") {
     name = name || "Driver";
     if (mode === "3") codeEntry();
@@ -1028,7 +1049,9 @@ function act(a: string) {
   }
   if (a === "prev" || a === "next") {
     if (page === "garage") {
-      car = mod(car + dir, cars.length);
+      do {
+        car = mod(car + dir, cars.length);
+      } while (category !== "All" && cars[car].category !== category);
       garage();
     } else {
       course = mod(course + dir, routes.length);
@@ -1349,7 +1372,8 @@ function frame(now: number) {
       if (state.phase === "race" && !p.finish) {
         if (local) {
           q.d += roadSpeed(p, track) * local.age;
-          q.x = clamp(q.x + p.side * local.age, -8, 8);
+          const walls = track.bounds(q.d);
+          q.x = clamp(q.x + p.side * local.age, walls.left, walls.right);
         } else if (p.id === room.sessionId) {
           if (!pred) pred = { ...p, slots: [...p.slots] };
           stepMove(pred, input, dt);
