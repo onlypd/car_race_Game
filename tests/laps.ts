@@ -1,25 +1,25 @@
-import { circuit, pilot, move, racer } from "../src/shared";
-for (let i = 0; i < 5; i++) {
-  let t = circuit(i),
-    p = racer("", "", 0, 0),
-    distance = 0,
-    sharp = 0,
-    walls = 0,
-    x = 0;
+import assert from "node:assert/strict";
+import { circuit, pilot, move, racer, cars, routes } from "../src/shared";
+for (let i = 0; i < routes.length; i++) {
+  const t = circuit(i);
+  let distance = 0;
   for (let j = 0; j < t.len; j++) {
-    let a = t.pose(j),
+    const a = t.pose(j),
       b = t.pose(j + 1);
     distance += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-    sharp = Math.max(sharp, Math.abs(t.bend(j)));
   }
-  for (let n = 0; n < 10000; n++) {
-    p.hit = Math.max(0, p.hit - 1 / 30);
-    move(p, pilot(p, t), t, 1 / 30);
-    if (p.hit === 0.55) walls++;
-    x = Math.max(x, Math.abs(p.x));
-    if (p.d >= t.len) {
-      console.log({ i, distance, sharp, walls, x, time: (n + 1) / 30 });
-      break;
+  assert(Math.abs(distance - t.len) < 0.1);
+  const laps = cars.map((car, j) => {
+    const p = racer("pilot", "pilot", j, 0);
+    let n = 0;
+    while (p.d < t.len && n < 12000) {
+      move(p, pilot(p, t), t, 1 / 60);
+      n++;
+      assert(Number.isFinite(p.d) && Math.abs(p.x) <= 8);
     }
-  }
+    assert(p.d >= t.len, car.name);
+    return { car: car.name, time: +(n / 60).toFixed(2), walls: p.contacts };
+  });
+  console.log(routes[i], distance.toFixed(2), laps);
+  assert(laps.every((l) => l.walls === 0));
 }

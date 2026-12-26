@@ -6,13 +6,19 @@ Each course uses the same downloaded Poly Haven Asphalt 02 surface (road.webp). 
 
 |Circuit|Measured 3D path|One lap|Sky / additional downloaded GLBs (file stems)|
 |---|---:|---:|---|
-|Breakwater Run|5,499.99 m|76.37 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
-|Night Freight|4,999.98 m|78.53 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
-|Red Mesa Relay|6,999.99 m|98.90 s|sky2 • rock_largeA, cactus_tall|
-|Pinecrest Pass|5,999.98 m|93.37 s|sky3 • tree_pineTallA_detailed, rock_largeA|
-|Metro Afterhours|6,499.99 m|91.17 s|sky4 • building-a, building-k, building-d|
+|Breakwater Run|5,499.99 m|76.33 s|sky0 • ship-ocean-liner, tree_palmDetailedTall, building-d, building-k|
+|Night Freight|4,999.98 m|78.58 s|sky1 • cargo-pile-a, building-d, ship-ocean-liner|
+|Red Mesa Relay|6,999.99 m|98.87 s|sky2 • rock_largeA, cactus_tall|
+|Pinecrest Pass|5,999.98 m|93.35 s|sky3 • tree_pineTallA_detailed, rock_largeA|
+|Metro Afterhours|6,499.99 m|91.15 s|sky4 • building-a, building-k, building-d|
 
-Run `npm run laps` for the measurements. These are automated standing starts with Kestrel S at 30 simulation steps per second, no combat, using the racing line pilot. Measurements sum the 3D segments including the start-line join. All five pilots reached the line with zero barrier hits. Road progress is a continuous distance with bounded lateral displacement. There is no free traversal between nearby sections. Visual review covered chase views of the eight cars and selected sections of all five courses. This is not a full human sightline audit of every corner or the alternate lane. Some scenery has simple geometry and may overlap on inside bends.
+Run `npm run laps` for the measurements. These are automated standing starts with Kestrel S at 60 simulation steps per second, no combat, using the racing line pilot. Measurements sum the 3D segments including the start-line join. The test also runs the other seven cars. All 40 car and circuit combinations finished with no impacts above the 1.6 m/s contact threshold. Road progress is a continuous distance with bounded lateral displacement. There is no free traversal between nearby sections. Visual review covered chase views of the eight cars and selected sections of all five courses. This is not a full human sightline audit of every corner or the alternate lane. Some scenery has simple geometry and may overlap on inside bends.
+
+## Impact and item checks
+
+Run `npm run physics` without a server. A Baron V8 (1,820 kg) hitting a Vector LX (1,130 kg) at 10 m/s of relative lateral speed sent the Vector sideways at 7.65 m/s. It reached 3.94° of roll and moved 1.88 m laterally over two seconds. Both started at 45 m/s forward speed. At the same forward speed a 3 m/s approach to a wall left 44.03 m/s of forward speed, while a 15 m/s approach left 35.03 m/s.
+
+The suite also checks glancing and head-on contact, lap wrap, momentum before speed caps, the absence of repeated impulses during separation, prediction substeps, a first-target Pulse hit, dodge, shield, cooldown, single-use Slick and Repair. The simulation uses rounded 2 × 4.25 m collision proxies, speed caps and damped springs. These are arcade tuning measurements. Fragments are visual only.
 
 ## Browser and room tests
 
@@ -32,27 +38,36 @@ node tests/rooms.mjs
 node tests/menu.mjs
 node tests/views.mjs 01234567
 node tests/profile.mjs
+node --import tsx tests/effects.ts
 # restore ordinary client
 npm run build
 ```
 
-- Playwright controlled two separate Chromium contexts. Both joined the same private code, selected different cars, readied, received the grid, drove using W and observed the first boost claim. Q consumed one item. The second client dropped and rejoined with progress and inventory preserved. Both clients agreed on the complete final driver arrays with 20 gates, one lap each and identical finish order in both rounds. First order was Test0, Test1. Rematch in the same room reversed that order. Test time was accelerated by batching seven 1/30-second simulation steps per server interval. To avoid overwhelming the software GPU, the repeat test used a 512 × 320 viewport, 50% scale and a test-only 2 FPS limit. These are protocol checks, not driving times. Earlier attempts at higher browser load timed out.
+- Playwright controlled two separate Chromium contexts. Both joined the same private code, selected different cars, readied, received the grid, drove using W and observed the first boost claim. Q consumed one item. The second client dropped and rejoined with progress and inventory preserved. Both clients agreed on the complete final driver arrays with 20 gates, one lap each and identical finish order in both rounds. Test0 finished first in both rounds. Test time was accelerated by batching fourteen 1/60-second simulation steps per server interval. To avoid overwhelming the software GPU, the repeat test used a 512 × 320 viewport, 50% scale and a test-only 2 FPS limit. These are protocol checks, not driving times. Earlier attempts at higher browser load timed out.
 - Eight network clients, zero humans and zero bots connected via colyseus.js on Night Freight. The opening left and right items each had one owner despite the pack passing simultaneously. Public matchmaking was isolated from a private room. Lobby and race host transfer and refusal of a late join passed. This check stops after the opening pickups.
 - A separate eight-racer browser run used zero humans, one Playwright-controlled client and seven server bots. The menu check used keyboard Enter, mouse buttons, solo practice, lap selection, W and Escape. It changed shadows and motion blur in race options and returned to the running race. No physical controller, NAT crossing or public deployment was tested.
-- The uninstrumented production client was also tested using tests/release.mjs against a local TEST_RATE=6 server. Two Chromium contexts went through the real menu, entered different names and cars, created and joined by code, readied, started, held W and returned identical results. Vector LX finished at 2:31.32, Kestrel S at 2:46.36 on the accelerated race clock. Diagnostic API absence was asserted.
+- The uninstrumented production client was also tested using tests/release.mjs against a local TEST_RATE=6 server. Two Chromium contexts went through the real menu, entered different names and cars, created and joined by code, readied, started, held W and returned identical results. Diagnostic API absence was asserted.
+- The effects test renders all six items with bloom, checks for browser errors and exercises dynamic resolution with synthetic frame intervals. Set CAPTURES to an existing directory to save screenshots.
 - These are development and release-candidate checks. Test runs span multiple revisions. A fresh release build omits the diagnostic API.
 
 ## Performance
 
-The instrumented Vite production build ran on an Intel Xeon Platinum 8573C cloud VM limited to two CPU cores. Chromium reported ANGLE Vulkan SwiftShader (software). Medium, 1920 × 1080 viewport, 85% render scale (1632 × 918), 60 FPS cap. Breakwater Run, full starting grid. First 25 rendered intervals after the first frame, including startup and field dispersal, median **0.79 FPS**, 95th percentile **5,649.7 ms**. Short smoke sample. Software rendering on this VM is unsuitable for normal play. The Dell G3 i5-10300H / GTX 1650 Ti 4 GB 1080p Medium 60 FPS goal is unmeasured.
+Chromium ran the instrumented production build with ANGLE Vulkan SwiftShader on the same two-core Cloud environment before and after the changes. The sample uses the first 25 frame intervals after the first frame on Breakwater Run with seven bots, Medium, 1920 × 1080 viewport, 85% internal scale and a 60 FPS cap. Dynamic resolution was off. The updated Medium preset also skips multisample anti-aliasing on engine creation.
 
-Chromium Resource Timing encoded response body totals on localhost were **786,934 bytes** through the title and **11,535,544 additional bytes** through the selected Breakwater race, including both music downloads, UI, dynamic code, course and all eight cars. These measurements precede the extra short rev and skid audio samples and final visual tweaks. No WebSocket bytes are included.
+|Measurement|Original cef2a39|Updated|
+|---|---:|---:|
+|Median frame interval|933.4 ms|716.6 ms|
+|95th percentile|1,216.6 ms|1,083.3 ms|
+|Through title|787,091 bytes|330,389 bytes|
+|Additional loading through race start|11,480,219 bytes|9,251,861 bytes|
 
-Rendering uses shared buffers for repeated scenery, distance-based culling, cached local WebP textures and pooled visual effects. Shadows are contact discs, reflections use a sky map, and quality changes adjust texture sampling. There are no separate decimated mesh LODs. Vehicle art is low-poly with reflective finishes. Handling is track-relative. Collision uses server proxies for walls, route median, cars and hazards. Scenery is decorative. A single route cam has a damped lateral offset, speed zoom and rear view. Audio uses real samples with pitch and gain variation. Six power-ups are functional, but competitive balance and wide-area latency need human playtesting.
+These short samples include startup and different positions as the field disperses. Encoded resource sizes exclude WebSocket traffic. The software renderer remains too slow for real-time play. Hardware GPU performance, internet latency, controller feel and competitive balance need playtesting.
 
-## Tool availability
+Rendering uses shared buffers for repeated scenery, distance-based culling, cached local WebP textures and pooled visual effects. Shadows use soft contact gradients, reflections use a sky map, and quality changes adjust texture sampling. There are no separate decimated mesh LODs. Vehicle art is low-poly with reflective finishes. Handling is track-relative. Collision uses server proxies for walls, route median, cars and hazards. Scenery is decorative. A single route cam has a damped lateral offset, speed zoom and rear view. Audio uses real samples with pitch and gain variation. Six power-ups are functional, but competitive balance and wide-area latency need human playtesting.
 
-The requested Blender, Babylon.js and Playwright MCP servers were absent. No separate web-search MCP was present. Used local Blender 4.3.2 in background mode, Babylon.js runtime, Playwright with system Chromium, HTTP downloads and public GitHub / Poly Haven APIs, ffmpeg, ImageMagick and 7-Zip for asset preparation. No reference screenshot was delivered with the text, so the chase view was composed from the written requirements.
+## Original setup notes
+
+The original build used the following setup. The requested Blender, Babylon.js and Playwright MCP servers were absent. No separate web-search MCP was present. Used local Blender 4.3.2 in background mode, Babylon.js runtime, Playwright with system Chromium, HTTP downloads and public GitHub / Poly Haven APIs, ffmpeg, ImageMagick and 7-Zip for asset preparation. No reference screenshot was delivered with the text, so the chase view was composed from the written requirements.
 
 Optional setup for a new session on Linux with writable Codex configuration, Node 24, Git, Chromium, Blender and uv installed. The following are setup instructions, not installed integrations. Review third-party servers before enabling them. In a managed Cloud workspace add these commands to the environment or host MCP configuration and start a fresh session. The current session does not hot-load local MCP entries.
 

@@ -6,6 +6,12 @@ BY 3.0  https://creativecommons.org/licenses/by/3.0/
 BY 4.0  https://creativecommons.org/licenses/by/4.0/
 BY assets retain author, link and license here. No endorsement implied.
 
+ORIGINAL ART AND AUDIO  /  Apex Riot
+ignition.webp • Title artwork created with OpenAI ImageGen, encoded as WebP
+overdrive.ogg • Overdrive, an original 32 s instrumental lobby loop made with OpenAI Sound
+pulse.ogg and crunch.ogg • Original projectile and collision effects made with OpenAI Sound
+Six item emblems • Custom vector artwork in src/icons.ts
+
 VEHICLES  /  Quaternius • CC0 • via Poly Pizza
 Scaled, recentered, split wheel meshes, altered finishes, spoilers on selected cars.
 car0.glb Sports Car     https://poly.pizza/m/1mkmFkAz5v
@@ -42,7 +48,7 @@ sky4.webp Modern Evening Street • Grzegorz Wronkowski https://polyhaven.com/a/
 
 AUDIO
 Music by Bogart VGM • BY 4.0 • https://www.facebook.com/BogartVGM/
-Menu and race tracks looped, mixed and faded during gameplay
+The race track plays during gameplay. The previous menu asset remains in the archive.
 menu.mp3 Retroracing Menu https://opengameart.org/content/retroracing-menu-synthwave
 rival.mp3 Retroracing Rival Racers https://opengameart.org/content/retroracing-rival-racers
 engine.ogg Car Engine Loop • qubodup (Iwan Gabovitch) • BY 3.0

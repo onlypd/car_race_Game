@@ -16,6 +16,7 @@ export const settings = {
   shake: true,
   cap: 60,
   fps: false,
+  adaptive: false,
   master: 0.74,
   music: 0.49,
   engine: 0.64,
@@ -25,6 +26,7 @@ export const settings = {
   shake: boolean;
   cap: number;
   fps: boolean;
+  adaptive: boolean;
   master: number;
   music: number;
   engine: number;

@@ -201,7 +201,7 @@ export function circuit(id: number) {
       p = at(f),
       q = at(f + 1),
       u = d - f,
-      h = angle(d);
+      h = angle(f) + u * Math.sin(angle(f + 1) - angle(f));
     return {
       x: p.x + (q.x - p.x) * u + x * Math.cos(h),
       z: p.z + (q.z - p.z) * u - x * Math.sin(h),
@@ -237,6 +237,19 @@ export function racer(
     x: i % 2 ? 4 : -4,
     v: 0,
     side: 0,
+    roll: 0,
+    rollRate: 0,
+    pitch: 0,
+    pitchRate: 0,
+    slide: 0,
+    impact: 0,
+    contacts: 0,
+    hardest: 0,
+    driftMetres: 0,
+    hits: 0,
+    blocks: 0,
+    tow: 0,
+    heal: 0,
     lap: 0,
     gate: 0,
     slots: [-1, -1],
@@ -258,71 +271,140 @@ export function racer(
   };
 }
 export type Driver = ReturnType<typeof racer>;
+// Distances in metres, velocity in m/s. A short loss of grip lets an
+// impulse run its course instead of steering assistance cancelling it.
+export function kick(p: Driver, lateral: number, forward: number) {
+  lateral = clamp(p.side + lateral, -28, 28) - p.side;
+  forward = clamp(p.v + forward, -13, 115) - p.v;
+  const strength = Math.hypot(lateral, forward);
+  p.side += lateral;
+  p.v += forward;
+  p.hardest = Math.max(p.hardest, strength);
+  const severity = clamp(strength / 17, 0, 1);
+  if (strength < 1.6) return;
+  p.rollRate = clamp(p.rollRate + lateral * 0.33, -5, 5);
+  p.pitchRate = clamp(p.pitchRate - forward * 0.13, -1.8, 1.8);
+  p.slide = Math.max(p.slide, 0.12 + 0.46 * severity);
+  if (!p.hit || strength > p.impact * 1.25) {
+    p.hit = 0.48;
+    p.impact = strength;
+    p.contacts++;
+  }
+}
+
+export const gapOnTrack = (d: number, length: number) =>
+  mod(d + length / 2, length) - length / 2;
+
+// Two parallel capsules, 2 m wide by 4.25 m long. Rounded bumpers
+// convert off-centre shunts into lateral impulses. Settle overlap even
+// when the cars are separating, without applying a second impulse.
+export function collide(a: Driver, b: Driver, length: number) {
+  const dx = b.x - a.x;
+  if (Math.abs(dx) >= 2) return;
+  const gap = gapOnTrack(b.d - a.d, length);
+  if (Math.abs(gap) >= 4.25) return;
+  // A head-on pair can close just over 2 m per step. Use the
+  // bumper normal if they entered the straight section in one step.
+  const fast = (a.v - b.v) * Math.sign(gap) > 100 && Math.abs(gap) > 1.9;
+  const dz = Math.sign(gap) * Math.max(fast ? 0.5 : 0, Math.abs(gap) - 2.25);
+  const r = Math.hypot(dx, dz);
+  if (r >= 2) return;
+  const nx = r ? dx / r : a.id < b.id ? 1 : -1,
+    nz = r ? dz / r : 0;
+  const ma = cars[a.car].mass,
+    mb = cars[b.car].mass,
+    f = mb / (ma + mb);
+  const depth = 2 - r;
+  a.x = clamp(a.x - depth * nx * f, -8, 8);
+  b.x = clamp(b.x + depth * nx * (1 - f), -8, 8);
+  a.d -= depth * nz * f;
+  b.d += depth * nz * (1 - f);
+  const closing = (a.side - b.side) * nx + (a.v - b.v) * nz;
+  if (closing <= 0) return;
+  const impulse = closing * 1.24;
+  kick(a, -nx * impulse * f, -nz * impulse * f);
+  kick(b, nx * impulse * (1 - f), nz * impulse * (1 - f));
+}
+function barrier(p: Driver, edge: number, normal: number) {
+  p.x = edge;
+  const speed = -p.side * normal;
+  if (speed <= 0) return;
+  const loss = Math.min(0.33, 0.003 * speed + 0.015 * Math.max(0, speed - 2));
+  kick(p, normal * speed * 1.36, -p.v * loss);
+}
+
+// Bound the step for both client prediction and the server simulation.
 export function move(p: Driver, input: Input, track: Track, dt: number) {
-  if (dt <= 0) return;
+  const steps = Math.ceil(dt * 60);
+  for (let i = 0; i < steps; i++) integrate(p, input, track, dt / steps);
+}
+function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const c = cars[p.car],
     k = track.bend(p.d);
-  let steer = input.turn,
-    dir = p.v < 0 ? -1 : 1;
+  p.hit = Math.max(0, p.hit - dt);
+  p.slide = Math.max(0, p.slide - dt);
   p.braking = input.brake > 0.1;
   p.drifting = input.drift && p.v > 14;
-  let vmax = c.max / 3.6 + (p.boost ? 23 : p.draft > 0.1 ? 7 : 0);
-  let force =
+  const vmax = c.max / 3.6 + (p.boost ? 23 : p.draft > 0.1 ? 7 : 0);
+  const dir = p.v < 0 ? -1 : 1;
+  const resistance =
+    (p.drifting ? 6 : 0) +
+    (p.stun ? 26 : 0) +
+    (!input.gas && !input.brake ? 4 : 0);
+  const force =
     input.gas * (p.v < 0 ? c.brake : c.acc * (1 - (0.43 * p.v) / vmax)) -
-    input.brake * (p.v > 0 ? c.brake : 8);
-  if (!input.gas && !input.brake)
-    force = -dir * Math.min(4, Math.abs(p.v) / dt);
-  p.v = clamp(
-    p.v +
-      dt *
-        (force + (p.boost ? 24 : 0) - (p.drifting ? 6 : 0) - (p.stun ? 32 : 0)),
-    -13,
-    Math.max(vmax, p.v - dt * 13),
-  );
-  let g = c.grip * (p.slip ? 0.36 : 1);
-  let response = p.drifting
-    ? 2.9
-    : Math.abs(steer) > 0.05
-      ? c.steer
-      : c.recovery;
-  let target =
-    steer *
+    input.brake * (p.v > 0 ? c.brake : 8) +
+    (p.boost ? 24 : 0) -
+    dir * Math.min(resistance, Math.abs(p.v) / dt);
+  p.v = clamp(p.v + dt * force, -13, Math.max(vmax, p.v - dt * 13));
+
+  // Exponential steering response with less authority at top speed.
+  const load = clamp(Math.abs(p.v) / vmax, 0, 1);
+  const g = c.grip * (p.slip ? 0.42 : 1) * (track.id === 1 ? 0.93 : 1);
+  const response =
+    (p.drifting ? 2.9 : Math.abs(input.turn) > 0.05 ? c.steer : c.recovery) *
+    (1 - 0.16 * load) *
+    (1 - 0.79 * clamp(p.slide / 0.4, 0, 1)) *
+    (p.slip ? 0.65 : 1);
+  const target =
+    input.turn *
     Math.min(16, Math.abs(p.v) * 0.63) *
     g *
-    (p.drifting ? 1.65 : 1) *
+    (p.drifting ? 1.55 : 1) *
     dir;
-  p.side +=
-    (target - p.side) * Math.min(1, response * dt) -
-    (k * p.v * p.v * 0.58 * dt) / g;
+  const ax = ((target - p.side) * (1 - Math.exp(-response * dt))) / dt;
+  p.side = clamp(p.side + (ax - (k * p.v * p.v * 0.58) / g) * dt, -28, 28);
+
+  // Damped chassis springs. Positive pitch dives under braking.
+  p.rollRate +=
+    (150 * (clamp(ax / 650, -0.085, 0.085) - p.roll) - 15 * p.rollRate) * dt;
+  p.pitchRate +=
+    (170 * (clamp(-force * 0.00145, -0.05, 0.06) - p.pitch) -
+      17 * p.pitchRate) *
+    dt;
+  p.roll = clamp(p.roll + p.rollRate * dt, -0.24, 0.24);
+  p.pitch = clamp(p.pitch + p.pitchRate * dt, -0.1, 0.1);
   const inside = p.x > 2;
   p.x += p.side * dt;
-  if (
-    track.id === 4 &&
-    mod(p.d, track.len) >= 4240 &&
-    mod(p.d, track.len) < 4530
-  ) {
+  const section = mod(p.d, track.len);
+  if (track.id === 4 && section >= 4240 && section < 4530) {
     if (inside) {
-      p.x = Math.max(3.1, p.x);
+      if (p.x < 3.1) barrier(p, 3.1, 1);
       p.v += dt * 6;
-      if (mod(p.d, track.len) < 4260) p.boost = 2;
-    } else p.x = Math.min(0.9, p.x);
+      if (section < 4260) p.boost = 2;
+    } else if (p.x > 0.9) barrier(p, 0.9, -1);
   }
-  if (Math.abs(p.x) > 8) {
-    p.x = Math.sign(p.x) * 8;
-    p.side *= -0.4;
-    if (!p.hit) {
-      p.v *= 0.78;
-      p.hit = 0.55;
-    }
-  }
-  p.d += p.v * dt * (1 - Math.min(0.23, Math.abs(p.side) * 0.006));
+  if (Math.abs(p.x) > 8) barrier(p, Math.sign(p.x) * 8, -Math.sign(p.x));
+  const travel = p.v * dt * (1 - Math.min(0.23, Math.abs(p.side) * 0.006));
+  p.d += travel;
+  if (p.drifting && Math.abs(p.side) > 3) p.driftMetres += Math.max(0, travel);
 }
 export function pilot(p: Driver, t: Track, lane = 0): Input {
   const c = cars[p.car],
-    k = t.bend(p.d + 10),
-    curve = Math.max(
-      ...[0, 25, 50, 75, 100].map((x) => Math.abs(t.bend(p.d + x))),
-    );
+    k = t.bend(p.d + 10);
+  let curve = 0;
+  for (let offset = 0; offset <= 100; offset += 25)
+    curve = Math.max(curve, Math.abs(t.bend(p.d + offset)));
   const limit = Math.min(
     c.max / 3.6,
     Math.sqrt((29 * c.grip) / (curve + 0.0001)),
