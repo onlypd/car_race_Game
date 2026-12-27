@@ -223,25 +223,32 @@ function menu() {
 }
 const categories = ["All", ...new Set(cars.map((c) => c.category))];
 let category = "All";
+const divisions = ["Open", "S", "A", "B"];
+let division = "Open";
+function eligible(index: number) {
+  const c = cars[index];
+  return (division === "Open" || c.division === division) &&
+    (category === "All" || c.category === category);
+}
 function garage() {
   page = "garage";
   let c = cars[car];
   const single =
-    category !== "All" &&
-    cars.filter((v) => v.category === category).length === 1;
+    cars.filter((_, i) => eligible(i)).length === 1;
   shell(
     "Garage",
     '<canvas class="turntable" aria-label="Rotating vehicle preview"></canvas><div class="panel garagebox"><nav class="classes" aria-label="Vehicle category">' +
+      `<button type="button" data-a="division" title="Cycle racing class" style="flex:1.5;color:#ff9468">Class ${division}</button>` +
       categories
         .map(
           (key, i) =>
-            `<button data-a="class${i}" aria-pressed="${key === category}">${key}</button>`,
+            `<button ${key !== "All" && !cars.some(v => v.category === key && (division === "Open" || v.division === division)) ? 'disabled style="opacity:.28"' : ""} data-a="class${i}" aria-pressed="${key === category}">${key}</button>`,
         )
         .join("") +
       '</nav><div class="row">' +
       (single ? "<span></span>" : small("prev", "chevron-left")) +
       "<div><label>" +
-      c.category +
+      "Class " + c.division + " · " + c.category +
       " · " +
       c.type +
       " &nbsp; / &nbsp; " +
@@ -320,7 +327,7 @@ function codeEntry() {
 async function join(code = "") {
   lastCode = code;
   const token = ++connectToken;
-  const opts = { car, name, track: course, laps, bots, quick: mode === "4" };
+  const opts = { division, car, name, track: course, laps, bots, quick: mode === "4" };
   if (mode === "0" || mode === "1") {
     page = "wait";
     show("<h2>Connecting…</h2>");
@@ -375,7 +382,10 @@ async function join(code = "") {
     page = "error";
     shell(
       "Room unavailable",
-      "<p>Check the server and room code. Races lock once the grid forms.</p><br>" +
+      (/requires class [SAB]/i.test(String(err))
+          ? "<p>This room requires class " + String(err).match(/requires class ([SAB])/i)![1] + ". Select that class in the garage.</p>"
+          : "<p>Check the server and room code. Races lock once the grid forms.</p><br>") +
+        button("Garage", "backToCars", "chevron-left") +
         button("Retry", "retry", "refresh-cw", "primary") +
         go("Bot race", "mode0"),
     );
@@ -448,7 +458,7 @@ function lobby(result = false) {
   shell(
     result ? "Results" : "Starting grid",
     '<div class="panel"><div class="row"><label>' +
-      routes[state.track] +
+      "Class " + (state.division ?? "Open") + " / " + routes[state.track] +
       " / " +
       state.laps +
       " LAP" +
@@ -884,7 +894,7 @@ function popup(key: string) {
           .join("") +
         "</div>"
       : key === "help"
-        ? '<div class="instructions">Touch · Choose Arrows or Wheel in Settings. Drag the wheel sideways. Hold Gas or Brake to drive or reverse. Tap Front / Rear to change aim, then tap a skill. Hold Look to aim behind.<br>WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+        ? '<div class="instructions">Touch · Choose Arrows or Wheel in Settings. Drag the wheel sideways. Hold Gas or Brake to drive or reverse. Tap Front / Rear to change aim, then tap a skill. Hold Look to aim behind.<br>Mouse · Hold left to accelerate or right to brake. Drag sideways to steer. Middle click fires, Shift fires behind.<br>WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
           items
             .map(
               (n, i) =>
@@ -1018,6 +1028,7 @@ function act(a: string) {
     update();
     return;
   }
+  if (a === "backToCars") { garage(); return; }
   if (a === "back") {
     connectToken++;
     if (page === "menu") title();
@@ -1028,6 +1039,13 @@ function act(a: string) {
     play("rev", 0, 1, 0.32);
     menu();
   }
+  if (page === "garage" && a === "division") {
+    division = divisions[(divisions.indexOf(division) + 1) % divisions.length];
+    category = "All";
+    if (!eligible(car)) car = cars.findIndex((_, i) => eligible(i));
+    garage();
+    return;
+  }
   if (a.startsWith("mode")) {
     connectToken++;
     mode = a[4];
@@ -1037,7 +1055,7 @@ function act(a: string) {
   if (page === "garage" && a.startsWith("class")) {
     category = categories[Number(a.slice(5))];
     if (category !== "All" && cars[car].category !== category)
-      car = cars.findIndex((c) => c.category === category);
+      car = cars.findIndex((_, i) => eligible(i));
     garage();
     return;
   }
@@ -1051,7 +1069,7 @@ function act(a: string) {
     if (page === "garage") {
       do {
         car = mod(car + dir, cars.length);
-      } while (category !== "All" && cars[car].category !== category);
+      } while (!eligible(car));
       garage();
     } else {
       course = mod(course + dir, routes.length);
@@ -1185,7 +1203,49 @@ addEventListener("keyup", (e) => {
   keys.delete(e.code);
   if (page === "race" && !dialog && driveKey(e.code)) pollControls();
 });
+// Mouse driving is active only during a drag on the race surface.
+const mouse = { buttons: 0, origin: 0, turn: 0 };
+function clearMouse() {
+  mouse.buttons = mouse.turn = 0;
+}
+function canDrive(e: MouseEvent) {
+  return page === "race" && state?.phase === "race" && !dialog &&
+    !me()?.finish && !(e.target as Element)?.closest?.("button,input,a,select,[data-a],[data-drive],[data-slot]");
+}
+addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "mouse" || !canDrive(e)) return;
+  if (e.button === 1) {
+    e.preventDefault();
+    const slot = me()?.slots.findIndex((n) => n >= 0) ?? -1;
+    if (slot >= 0) send("use", { slot, backward: e.shiftKey || keys.has("KeyC") });
+    return;
+  }
+  if (!(e.buttons & 3)) return;
+  mouse.origin = e.clientX;
+  mouse.buttons = e.buttons & 3;
+  mouse.turn = 0;
+  (e.target as Element).setPointerCapture?.(e.pointerId);
+  pollControls();
+});
+addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || !mouse.buttons) return;
+  mouse.buttons = e.buttons & 3;
+  if (!mouse.buttons || dialog || page !== "race" || state?.phase !== "race") return clearMouse();
+  const delta = e.clientX - mouse.origin;
+  const range = clamp(innerWidth * 0.12, 76, 210);
+  const amount = clamp((Math.abs(delta) - 5) / range, 0, 1);
+  mouse.turn = Math.sign(delta) * Math.round(64 * amount ** 1.35) / 64;
+});
+function releaseMouse(e: PointerEvent) {
+  if (e.pointerType !== "mouse" || !mouse.buttons) return;
+  clearMouse();
+  pollControls();
+}
+addEventListener("pointerup", releaseMouse);
+addEventListener("pointercancel", releaseMouse);
+addEventListener("contextmenu", e => { if (canDrive(e)) e.preventDefault(); });
 onblur = () => {
+  clearMouse();
   keys.clear();
   touch.clear();
   if (page === "race") pollControls();
@@ -1285,6 +1345,7 @@ function pollControls() {
   let pad = navigator.getGamepads?.()?.[0],
     pressed = (i: number) => !!pad?.buttons[i]?.pressed,
     edge = (i: number) => pressed(i) && !held[i];
+  if (state?.phase !== "race" || dialog) clearMouse();
   if (page === "race" && !dialog) {
     if (edge(4)) send("use", { slot: 0, backward: pressed(3) });
     if (edge(5)) send("use", { slot: 1, backward: pressed(3) });
@@ -1298,13 +1359,15 @@ function pollControls() {
       turn:
         touch.turn ||
         key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft") ||
-        (Math.abs(axis) > 0.13 ? axis : 0),
+        mouse.turn || (Math.abs(axis) > 0.13 ? axis : 0),
       gas: Math.max(
+        +(mouse.buttons === 1),
         +touch.down("gas"),
         pad?.buttons[7]?.value || 0,
         +keys.has("KeyW"),
       ),
       brake: Math.max(
+        +!!(mouse.buttons & 2),
         +touch.down("brake"),
         pad?.buttons[6]?.value || 0,
         +keys.has("KeyS"),
@@ -1312,6 +1375,7 @@ function pollControls() {
       drift: touch.down("drift") || keys.has("Space") || pressed(0),
     };
   } else {
+    clearMouse();
     input = blank();
     [0, 1, 12, 13, 14, 15].forEach((j, i) => {
       if (edge(j))
@@ -1354,7 +1418,7 @@ let lastHUD = 0,
   pred: Driver | undefined;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (!world || page !== "race" || now - last < 1000 / opt.cap - 0.6) return;
+  if (document.hidden || !world || page !== "race" || now - last < 1000 / opt.cap - 0.6) return;
   let dt = Math.min(0.1, (now - last) / 1000);
   world.frameTime(now - last);
   frames.push(now - last);

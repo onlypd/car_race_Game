@@ -76,7 +76,7 @@ const server = new Server({
     server: createServer(app),
   }),
 });
-server.define("grid", Grid);
+server.define("grid", Grid).filterBy(["division"]);
 server.listen(port, "0.0.0.0").then(() => {
   console.log(`[server] Apex Riot listening on 0.0.0.0:${port}`);
 });

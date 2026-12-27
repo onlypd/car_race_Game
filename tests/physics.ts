@@ -466,3 +466,17 @@ console.log(
   assert.deepEqual(hill.bounds(-0.5), hill.bounds(hill.len - 0.5));
   console.log("Apricot Hill bank, shoulder clearance and start seam passed");
 }
+
+for (const division of ["S", "A", "B"]) {
+  const race = new Simulation({ division, bots: 7 });
+  const host = { sessionId: "host" };
+  const car = cars.findIndex(c => c.division === division);
+  const other = cars.findIndex(c => c.division !== division);
+  assert.throws(() => race.onJoin({ sessionId: "wrong" }, { car: other }), /requires class/);
+  assert.equal(race.host, "");
+  race.onJoin(host, { car });
+  race.commands.ready(host);
+  race.commands.start(host);
+  assert.equal(race.drivers.length, 8);
+  assert(race.drivers.every(p => cars[p.car].division === division));
+}

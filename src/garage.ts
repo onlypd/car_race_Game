@@ -14,6 +14,7 @@ import {
   Texture,
   TransformNode,
 } from "./babylon";
+import { aeroKit } from "./aero";
 import { cars } from "./shared";
 import { rickshawBadge } from "./scenery";
 
@@ -70,6 +71,7 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
       if (cars[id].asset === "f1-2022")
         model.meshes[0].scaling.scaleInPlace(5.63 / 7.463);
       model.meshes[0].parent = root;
+      aeroKit(s, root, id);
       if (cars[id].asset === "car8") rickshawBadge(s, root, mat);
       for (const a of model.meshes) {
         const m = a.material;
@@ -87,8 +89,12 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
         if (/Tail|Brake/.test(m.name)) m.emissiveColor = new C(1, 0.01, 0.01);
       }
       root.rotation.y = 0.73;
+      let last = performance.now();
       engine.runRenderLoop(() => {
-        root.rotation.y += Math.min(60, engine.getDeltaTime()) * 0.0004;
+        const now = performance.now();
+        if (document.hidden || now - last < 1000 / 30 - 0.6) return;
+        root.rotation.y += Math.min(80, now - last) * 0.0004;
+        last = now;
         s.render();
       });
     })

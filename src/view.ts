@@ -1,3 +1,4 @@
+import { aeroKit } from "./aero";
 import { climate } from "./climate";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -42,6 +43,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   const s = new Scene(engine),
     cam = new FreeCamera("eye", V.Zero(), s);
   s.skipPointerMovePicking = true;
+  s.skipPointerDownPicking = true;
+  s.skipPointerUpPicking = true;
   cam.minZ = 0.32;
   cam.maxZ = 2800;
   cam.fov = 0.87;
@@ -665,6 +668,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       if (cars[p.car].asset === "f1-2022")
         model.meshes[0].scaling.scaleInPlace(5.63 / 7.463);
       model.meshes[0].parent = body;
+      aeroKit(s, body, p.car);
       if (cars[p.car].asset === "car8") rickshawBadge(s, body, mat);
       const bumper =
         -cars[p.car].halfLength - (cars[p.car].asset === "car8" ? 0 : 0.015);

@@ -1,6 +1,8 @@
+import imported from "./imported.json";
 // Arcade performance, dimensions in metres and mass in kg.
-export const cars = [
+const base = [
   {
+    division: "A",
     name: "Porsche 911 Carrera 4S",
     sprint: 4.3,
     asset: "car12",
@@ -30,6 +32,7 @@ export const cars = [
     category: "Sports",
   },
   {
+    division: "B",
     name: "Suzuki Ciaz",
     sprint: 5.87,
     asset: "ciaz",
@@ -59,6 +62,7 @@ export const cars = [
     category: "Sedan",
   },
   {
+    division: "B",
     name: "Fortuner",
     sprint: 5.72,
     asset: "fortuner",
@@ -88,6 +92,7 @@ export const cars = [
     category: "SUV",
   },
   {
+    division: "S",
     name: "F1 2022 Generic",
     sprint: 2.62,
     asset: "f1-2022",
@@ -117,6 +122,7 @@ export const cars = [
     category: "Formula",
   },
   {
+    division: "S",
     name: "Bajra Turbo",
     sprint: 2.25,
     asset: "car8",
@@ -146,6 +152,7 @@ export const cars = [
     category: "Special",
   },
   {
+    division: "A",
     name: "Ford Police Interceptor Utility",
     sprint: 5.2,
     asset: "ford",
@@ -174,4 +181,21 @@ export const cars = [
     tall: true,
     category: "SUV",
   },
+];
+
+export const cars = [
+  ...base,
+  {
+    ...base[0], name: "911 Circuit RS", type: "Track kit · AWD",
+    color: "#f9b522", grip: 1.21, aero: 0.14, brake: 13, steer: 7.8,
+    recovery: 7.1, roll: 535,
+  },
+  {
+    ...base[1], name: "Ciaz Touring", type: "Club sport · FWD",
+    color: "#148cf4", grip: 1.1, brake: 11.6, steer: 7.4, roll: 445,
+    drift: 1.2, slideResponse: 3.2,
+  },
+  ...(imported as {name:string; asset:string; profile:number}[]).map(({profile,asset,name}) => ({
+    ...base[profile], asset, name,
+  })),
 ];

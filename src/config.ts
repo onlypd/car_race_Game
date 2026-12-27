@@ -17,7 +17,7 @@ export const settings = {
   shake: true,
   cap: 60,
   fps: false,
-  adaptive: false,
+  adaptive: matchMedia("(pointer: fine)").matches,
   master: 0.74,
   music: 0.49,
   engine: 0.64,

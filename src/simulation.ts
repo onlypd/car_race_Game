@@ -26,6 +26,8 @@ export class Simulation {
   phase = "lobby";
   laps = 3;
   bots = 0;
+  readonly division: string;
+  private readonly eligible: number[];
   time = 0;
   drivers: Driver[] = [];
   inputs = new Map<string, Input>();
@@ -37,6 +39,10 @@ export class Simulation {
   readonly commands: Record<string, (c: Player, i?: any) => void> =
     Object.create(null);
   constructor(o: any) {
+    this.division = ["S", "A", "B"].includes(o.division) ? o.division : "Open";
+    this.eligible = cars.flatMap((c, i) =>
+      this.division === "Open" || c.division === this.division ? [i] : [],
+    );
     this.track = circuit(integer(o.track, routes.length - 1));
     this.laps = integer(o.laps, 10, 1);
     this.bots = integer(o.bots, 7);
@@ -71,7 +77,7 @@ export class Simulation {
           racer(
             "bot" + i,
             ["Aya", "Knox", "Mako", "Rex", "Sol", "Echo", "Pax"][i],
-            (i + 1 + this.track.id) % cars.length,
+            this.eligible[(i + 1 + this.track.id) % this.eligible.length],
             this.drivers.length,
             true,
           ),
@@ -170,6 +176,7 @@ export class Simulation {
         host: this.host,
         laps: this.laps,
         bots: this.bots,
+        division: this.division,
         track: this.track.id,
         time: this.time,
         drivers: this.drivers,
@@ -188,6 +195,8 @@ export class Simulation {
   onJoin(c: Player, o: any) {
     if (this.phase !== "lobby" || this.drivers.length >= 8)
       throw Error("Race underway");
+    if (this.division !== "Open" && !this.eligible.includes(o.car))
+      throw Error("Room requires class " + this.division);
     if (!this.host) this.host = c.sessionId;
     this.drivers.push(
       racer(

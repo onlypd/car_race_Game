@@ -101,3 +101,20 @@ The server accepts up to eight human seats. Bot fill is limited by remaining gri
 - src/combat.ts simulates projectiles and traps. src/effects.ts draws pickups, lights, tyres and impacts. Run `npm run physics` and `npm run laps` for offline checks.
 - src/view.ts builds one Babylon scene per selected course. src/scenery.ts batches roadside decorations and animates wildlife. src/audio.ts handles Web Audio. tools/ contains the Blender authoring scripts with local staging paths, which are not needed for builds.
 - See [verification](VERIFY.md) and [asset ledger](public/CREDITS.txt).
+
+## Mouse and racing classes
+
+Hold left mouse to accelerate, right mouse to brake or reverse. Drag sideways from the press point for analog steering. Release to centre. Middle click fires the first available power, Shift + middle click fires behind. Keyboard steering overrides mouse movement. Garage previews are capped at 30 fps. Adaptive resolution starts enabled on fine-pointer devices unless a saved setting overrides it.
+
+Use the Class button in the garage to cycle Open, S, A and B. Open accepts any car. S includes F1 and Bajra Turbo, A includes Porsche, 911 Circuit RS and the police SUV, B includes Ciaz, Ciaz Touring and Fortuner. The two tuned variants use existing models with new aero kits. The server applies the host's class to bots and validates incoming players. Deploy the matching server with the client.
+
+## Sketchfab car importer
+
+Use Node 22+ and Blender 4.3 on a developer computer. Keep the API token in a private shell environment as SKETCHFAB_TOKEN. Never prefix it with VITE_ or commit a token. Search and review the results before importing. Check authorship and rights on the model page. Only downloadable CC0 or CC BY 4.0 embedded GLBs under 32 MiB are accepted.
+
+```sh
+node tools/sketchfab.mjs search "sports coupe"
+node tools/sketchfab.mjs import MODEL_UID "Garage name" 0 180
+```
+
+The final two arguments are a reference profile (0 sports, 1 sedan, 2 SUV, 5 pursuit SUV) and rotation in Blender degrees (0, 90, 180 or 270 so the nose faces -Y). Imported cars inherit the reference physics and class. Review fit, orientation and materials in the garage, then run npm run check, npm run physics, npm run laps and npm run build. Generic imports have static wheels until separate pivots are authored. Include the model, src/imported.json and credits in the same commit.
