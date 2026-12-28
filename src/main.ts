@@ -1,3 +1,4 @@
+import { conditions } from "./conditions";
 import { touchControls, layouts, touchLayout } from "./touch";
 import "@fontsource/archivo-black/latin-400.css";
 import "@fontsource/barlow/latin-600.css";
@@ -174,7 +175,20 @@ function shell(title: string, html: string) {
       logo +
       "<strong>APEX <em>RIOT</em></strong>" +
       tools() +
-      "</header><article><h2>" +
+      "</header><article>" +
+      (["garage", "select", "menu", "lobby"].includes(page)
+        ? '<div class="eyebrow">' +
+          (
+            {
+              menu: "01   /   Choose event",
+              garage: "02   /   Choose machine",
+              select: "03   /   Race setup",
+              lobby: "04   /   Pre-race",
+            } as Record<string, string>
+          )[page] +
+          "</div>"
+        : "") +
+      "<h2>" +
       title +
       "</h2>" +
       html +
@@ -194,8 +208,13 @@ function title() {
       logo +
       "<label>Arcade combat racing</label>" +
       tools() +
-      "</header><article><h1>APEX<br><em>RIOT</em><u></u></h1>" +
+      '</header><article><div class="eyebrow">World series &nbsp; / &nbsp; 01</div><h1>APEX<br><em>RIOT</em><u></u></h1>' +
       go("Start engine", "menu") +
+      '<div class="launchmeta">' +
+      routes.length +
+      " circuits <b>◆</b> " +
+      cars.length +
+      " machines <b>◆</b> 8 drivers</div>" +
       "</article><footer>" +
       button("Controls", "help", "gamepad-2", "text") +
       button("Credits", "credits", "disc-3", "text") +
@@ -212,7 +231,8 @@ function menu() {
       modes
         .map((n, i) =>
           button(
-            n + icon("chevron-right"),
+            `<span><b>${n}</b><small>${["Race the AI field", "Master the racing line", "Host a private race", "Enter a room code", "Find a public grid"][i]}</small></span><strong>0${i + 1}</strong>` +
+              icon("chevron-right"),
             "mode" + i,
             ["flag", "car-front", "plus", "key-round", "globe"][i],
           ),
@@ -227,14 +247,15 @@ const divisions = ["Open", "S", "A", "B"];
 let division = "Open";
 function eligible(index: number) {
   const c = cars[index];
-  return (division === "Open" || c.division === division) &&
-    (category === "All" || c.category === category);
+  return (
+    (division === "Open" || c.division === division) &&
+    (category === "All" || c.category === category)
+  );
 }
 function garage() {
   page = "garage";
   let c = cars[car];
-  const single =
-    cars.filter((_, i) => eligible(i)).length === 1;
+  const single = cars.filter((_, i) => eligible(i)).length === 1;
   shell(
     "Garage",
     '<canvas class="turntable" aria-label="Rotating vehicle preview"></canvas><div class="panel garagebox"><nav class="classes" aria-label="Vehicle category">' +
@@ -242,13 +263,16 @@ function garage() {
       categories
         .map(
           (key, i) =>
-            `<button ${key !== "All" && !cars.some(v => v.category === key && (division === "Open" || v.division === division)) ? 'disabled style="opacity:.28"' : ""} data-a="class${i}" aria-pressed="${key === category}">${key}</button>`,
+            `<button ${key !== "All" && !cars.some((v) => v.category === key && (division === "Open" || v.division === division)) ? 'disabled style="opacity:.28"' : ""} data-a="class${i}" aria-pressed="${key === category}">${key}</button>`,
         )
         .join("") +
       '</nav><div class="row">' +
       (single ? "<span></span>" : small("prev", "chevron-left")) +
       "<div><label>" +
-      "Class " + c.division + " · " + c.category +
+      "Class " +
+      c.division +
+      " · " +
+      c.category +
       " · " +
       c.type +
       " &nbsp; / &nbsp; " +
@@ -293,11 +317,15 @@ function adjust(label: string, n: number, key: string) {
 }
 function select() {
   page = "select";
+  const layout = circuit(course);
   shell(
-    modes[+mode],
-    '<div class="panel"><div class="photo" style="background-image:url(/view' +
-      course +
-      '.webp)"></div><div class="row">' +
+    "Circuit",
+    `<div class="trackcard" style="background-image:linear-gradient(0deg,#080c16fa,transparent 85%),url(/view${course}.webp)">
+      <div class="plot">${mapPath(layout)}</svg></div>
+      <label>RD &nbsp; 0${course + 1} &nbsp; / &nbsp; 0${routes.length}</label>
+      <strong>${routes[course]}</strong>
+      <span>${modes[+mode]} &nbsp; • &nbsp; ${((laps * layout.len) / 1000).toFixed(2)} km race</span>
+    </div><div class="panel"><div class="row">` +
       small("prev", "chevron-left") +
       "<div><label>" +
       (lengths[course] / 1000).toFixed(2) +
@@ -327,7 +355,15 @@ function codeEntry() {
 async function join(code = "") {
   lastCode = code;
   const token = ++connectToken;
-  const opts = { division, car, name, track: course, laps, bots, quick: mode === "4" };
+  const opts = {
+    division,
+    car,
+    name,
+    track: course,
+    laps,
+    bots,
+    quick: mode === "4",
+  };
   if (mode === "0" || mode === "1") {
     page = "wait";
     show("<h2>Connecting…</h2>");
@@ -383,8 +419,10 @@ async function join(code = "") {
     shell(
       "Room unavailable",
       (/requires class [SAB]/i.test(String(err))
-          ? "<p>This room requires class " + String(err).match(/requires class ([SAB])/i)![1] + ". Select that class in the garage.</p>"
-          : "<p>Check the server and room code. Races lock once the grid forms.</p><br>") +
+        ? "<p>This room requires class " +
+          String(err).match(/requires class ([SAB])/i)![1] +
+          ". Select that class in the garage.</p>"
+        : "<p>Check the server and room code. Races lock once the grid forms.</p><br>") +
         button("Garage", "backToCars", "chevron-left") +
         button("Retry", "retry", "refresh-cw", "primary") +
         go("Bot race", "mode0"),
@@ -458,7 +496,10 @@ function lobby(result = false) {
   shell(
     result ? "Results" : "Starting grid",
     '<div class="panel"><div class="row"><label>' +
-      "Class " + (state.division ?? "Open") + " / " + routes[state.track] +
+      "Class " +
+      (state.division ?? "Open") +
+      " / " +
+      routes[state.track] +
       " / " +
       state.laps +
       " LAP" +
@@ -593,26 +634,22 @@ async function snapshot(s: any) {
     lastMsg = received;
   }
 }
-function mapPath() {
+function mapPath(layout = track) {
   let d = "";
-  for (let i = 0; i < track.len; i += 12) {
-    let p = track.pose(i);
-    d += (i ? " L" : "M") + p.x.toFixed(0) + " " + p.z.toFixed(0);
+  for (let i = 0; i < layout.len; i += 8) {
+    const v = layout.pose(i);
+    d += (i ? "L" : "M") + Math.round(v.x) + " " + Math.round(v.z);
   }
-  let x = track.path.map((p) => p.x),
-    z = track.path.map((p) => p.z);
-  return (
-    '<svg viewBox="' +
-    [
-      Math.min(...x) - 90,
-      Math.min(...z) - 90,
-      Math.max(...x) - Math.min(...x) + 180,
-      Math.max(...z) - Math.min(...z) + 180,
-    ].join(" ") +
-    '"><path fill="none" stroke="#eee" stroke-width="34" opacity=".72" d="' +
-    d +
-    ' Z"/>'
-  );
+  const x = layout.path.map((v) => v.x),
+    z = layout.path.map((v) => v.z);
+  const x0 = Math.min(...x),
+    z0 = Math.min(...z);
+  const start = layout.pose(0);
+  return `<svg viewBox="${x0 - 100} ${z0 - 100} ${Math.max(...x) - x0 + 200} ${Math.max(...z) - z0 + 200}">
+    <path d="${d}Z" fill="none" stroke="#060c19" stroke-width="64" stroke-linejoin="round"/>
+    <path d="${d}Z" fill="none" stroke="#f1f5ff" stroke-width="31" stroke-linejoin="round"/>
+    <path class="progress" d="${d}Z" fill="none" stroke="#ff5724" stroke-width="34" stroke-linejoin="round" pathLength="1" stroke-dasharray=".332 1"/>
+    <rect width="105" height="32" x="-52" y="-16" fill="#baff48" transform="translate(${start.x} ${start.z}) rotate(${(-start.h * 180) / Math.PI})"/>`;
 }
 function display(now: number) {
   let p = subject(),
@@ -667,7 +704,8 @@ function display(now: number) {
       <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
       <div class="lap"><span></span><div></div><small class="health"></small></div>
       <div class="msg"></div>
-      ${map}${state.drivers.map((q: Driver) => `<circle r="${q === p ? 69 : 45}" fill="${q === p ? "#ff5725" : "#fff"}"/>`).join("")}</svg>
+      <div class="radar"><label></label>${map}${state.drivers.map(() => '<circle r="35" fill="#fff" stroke="#070d17" stroke-width="14"/>').join("")}<path class="pin" d="M0 86 L59 -55 L0 -32 L-59 -55 Z" fill="#ff5724" stroke="#111520" stroke-width="16"/></svg><small></small></div>
+      <div class="powers"><div class="nitro"><b>» Nitro</b><span></span></div><div class="guard"><b>⛨ Shield</b><span></span></div></div>
       <div class="slots"></div>
       <div class="speed"><span></span><strong></strong> KM/H<div></div></div>
       <div class="statusbar"></div>
@@ -760,7 +798,33 @@ function display(now: number) {
   $(".tow").hidden = !(p.charge || p.tow);
   $(".tow div").style.width =
     100 * Math.min(1, p.tow ? p.tow / 3.4 : p.draft / 0.8) + "%";
-  $(".weather").classList.toggle("rain", opt.particles && state.track === 1);
+  const sky = conditions(state.track, state.time, p.d, track.len);
+  $(".weather").classList.toggle("rain", opt.particles && sky.rain > 0.01);
+  $(".weather").style.opacity = String(0.43 * sky.rain);
+  text(".radar label", routes[state.track]);
+  const fraction = p.finish ? 1 : p.d < 0 ? 0 : mod(p.d, track.len) / track.len;
+  text(".radar small", sky.label + "  /  " + Math.floor(100 * fraction) + "%");
+  $(".radar .progress").setAttribute("stroke-dasharray", fraction + " 1");
+  const here = track.pose(p.d);
+  $(".radar .pin").setAttribute(
+    "transform",
+    `translate(${here.x} ${here.z}) rotate(${(-(here.h + p.yaw) * 180) / Math.PI})`,
+  );
+  for (const [key, remaining, duration] of [
+    ["nitro", p.boost, p.tow ? 3.4 : 2.3],
+    ["guard", p.shield, 5],
+  ] as const) {
+    const meter = $(".powers ." + key);
+    meter.hidden = !remaining || cinema;
+    if (remaining) {
+      meter.style.setProperty(
+        "--remaining",
+        Math.min(100, (remaining / duration) * 100) + "%",
+      );
+      text(".powers ." + key + " span", remaining.toFixed(1) + " s");
+    }
+  }
+  $(".hud").classList.toggle("guarded", p.shield > 0 && !cinema);
   text(".pos strong", String(position).padStart(2, "0"));
   html(
     ".board",
@@ -774,7 +838,8 @@ function display(now: number) {
   text(".lap span", `LAP   ${Math.min(state.laps, p.lap + 1)} / ${state.laps}`);
   text(".lap div", clock(p.finish || state.time));
   text(".msg", String(msg));
-  hud.querySelectorAll("circle").forEach((el, i) => {
+  hud.querySelectorAll(".radar circle").forEach((el, i) => {
+    el.setAttribute("opacity", state.drivers[i].id === p.id ? "0" : "1");
     const q = track.pose(state.drivers[i].d);
     el.setAttribute("cx", q.x.toFixed(1));
     el.setAttribute("cy", q.z.toFixed(1));
@@ -1034,7 +1099,10 @@ function act(a: string) {
     update();
     return;
   }
-  if (a === "backToCars") { garage(); return; }
+  if (a === "backToCars") {
+    garage();
+    return;
+  }
   if (a === "back") {
     connectToken++;
     if (page === "menu") title();
@@ -1215,15 +1283,23 @@ function clearMouse() {
   mouse.buttons = mouse.turn = 0;
 }
 function canDrive(e: MouseEvent) {
-  return page === "race" && state?.phase === "race" && !dialog &&
-    !me()?.finish && !(e.target as Element)?.closest?.("button,input,a,select,[data-a],[data-drive],[data-slot]");
+  return (
+    page === "race" &&
+    state?.phase === "race" &&
+    !dialog &&
+    !me()?.finish &&
+    !(e.target as Element)?.closest?.(
+      "button,input,a,select,[data-a],[data-drive],[data-slot]",
+    )
+  );
 }
 addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "mouse" || !canDrive(e)) return;
   if (e.button === 1) {
     e.preventDefault();
     const slot = me()?.slots.findIndex((n) => n >= 0) ?? -1;
-    if (slot >= 0) send("use", { slot, backward: e.shiftKey || keys.has("KeyC") });
+    if (slot >= 0)
+      send("use", { slot, backward: e.shiftKey || keys.has("KeyC") });
     return;
   }
   if (!(e.buttons & 3)) return;
@@ -1236,11 +1312,12 @@ addEventListener("pointerdown", (e) => {
 addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse" || !mouse.buttons) return;
   mouse.buttons = e.buttons & 3;
-  if (!mouse.buttons || dialog || page !== "race" || state?.phase !== "race") return clearMouse();
+  if (!mouse.buttons || dialog || page !== "race" || state?.phase !== "race")
+    return clearMouse();
   const delta = e.clientX - mouse.origin;
   const range = clamp(innerWidth * 0.12, 76, 210);
   const amount = clamp((Math.abs(delta) - 5) / range, 0, 1);
-  mouse.turn = Math.sign(delta) * Math.round(64 * amount ** 1.35) / 64;
+  mouse.turn = (Math.sign(delta) * Math.round(64 * amount ** 1.35)) / 64;
 });
 function releaseMouse(e: PointerEvent) {
   if (e.pointerType !== "mouse" || !mouse.buttons) return;
@@ -1249,7 +1326,9 @@ function releaseMouse(e: PointerEvent) {
 }
 addEventListener("pointerup", releaseMouse);
 addEventListener("pointercancel", releaseMouse);
-addEventListener("contextmenu", e => { if (canDrive(e)) e.preventDefault(); });
+addEventListener("contextmenu", (e) => {
+  if (canDrive(e)) e.preventDefault();
+});
 onblur = () => {
   clearMouse();
   keys.clear();
@@ -1365,7 +1444,8 @@ function pollControls() {
       turn:
         touch.turn ||
         key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft") ||
-        mouse.turn || (Math.abs(axis) > 0.13 ? axis : 0),
+        mouse.turn ||
+        (Math.abs(axis) > 0.13 ? axis : 0),
       gas: Math.max(
         +(mouse.buttons === 1),
         +touch.down("gas"),
@@ -1424,7 +1504,13 @@ let lastHUD = 0,
   pred: Driver | undefined;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  if (document.hidden || !world || page !== "race" || now - last < 1000 / opt.cap - 0.6) return;
+  if (
+    document.hidden ||
+    !world ||
+    page !== "race" ||
+    now - last < 1000 / opt.cap - 0.6
+  )
+    return;
   let dt = Math.min(0.1, (now - last) / 1000);
   world.frameTime(now - last);
   frames.push(now - last);

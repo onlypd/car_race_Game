@@ -11,6 +11,17 @@ import {
 } from "./babylon";
 import { Track } from "./shared";
 
+export const cascadeSites: number[][] = [
+  [820, 2320, 3290],
+  [],
+  [1100, 4750],
+  [145, 884, 1690, 3350, 4750],
+  [],
+  [1260, 2760],
+  [145, 884, 1690, 3350, 4750],
+  [980, 1910, 4220],
+  [],
+];
 export function climate(
   s: Scene,
   t: Track,
@@ -79,13 +90,14 @@ export function climate(
   disk.setEnabled([0, 2, 3, 5, 7].includes(t.id));
   if (disk.isEnabled()) sun.direction = new V(-0.3, -0.74, -0.74).normalize();
   let stream: DynamicTexture | undefined;
-  if ([0, 3, 6].includes(t.id)) {
+  if (cascadeSites[t.id].length) {
     stream = new DynamicTexture("cascade", 256, s, true);
     const f = stream.getContext();
-    f.fillStyle = "#63adcd";
+    f.fillStyle = t.id === 7 ? "#ff4c06" : "#63adcd";
     f.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1600; i++) {
-      f.fillStyle = i % 2 ? "#dcffff67" : "#f6ffff3f";
+      f.fillStyle =
+        t.id === 7 ? "#ffbb4960" : i % 2 ? "#dcffff67" : "#f6ffff3f";
       f.fillRect(
         Math.random() * 256,
         Math.random() * 310 - 54,
@@ -98,18 +110,19 @@ export function climate(
     stream.vScale = 2;
     const falls = new StandardMaterial("falls", s);
     falls.diffuseTexture = stream;
-    falls.emissiveColor = new C(0.14, 0.27, 0.33);
+    falls.emissiveColor =
+      t.id === 7 ? new C(0.85, 0.16, 0.01) : new C(0.14, 0.27, 0.33);
     falls.backFaceCulling = false;
     const foam = new StandardMaterial("spray", s);
     foam.emissiveColor = new C(0.56, 0.8, 0.94);
     foam.alpha = 0.71;
-    for (const d of t.id === 0 ? [2320, 3290] : [145, 884, 1690, 3350, 4750]) {
+    for (const d of cascadeSites[t.id]) {
       const cliff = M.CreateCylinder(
         "ledge",
         { height: 26, diameterTop: 22, diameterBottom: 29, tessellation: 48 },
         s,
       );
-      cliff.position = xyz(d, 29, 11);
+      cliff.position = xyz(d + 5, 28, 11);
       const stone = new StandardMaterial("basalt", s);
       stone.diffuseColor = C.FromHexString(t.id === 6 ? "#6594b1" : "#4c4e55");
       stone.specularColor = C.Black();
@@ -120,8 +133,8 @@ export function climate(
           pathArray: Array.from({ length: 25 }, (_, j) =>
             Array.from({ length: 20 }, (_, i) =>
               xyz(
-                d + (i - 10) * 0.61,
-                18 - 5 * Math.sqrt(j / 24) + 0.25 * Math.cos(i),
+                d + (i - 10) * 0.57,
+                26 - i * 0.55 - 4 * Math.sqrt(j / 24) + 0.28 * Math.cos(i),
                 24 - (25 * j) / 24,
               ),
             ),
@@ -130,9 +143,19 @@ export function climate(
         s,
       );
       sheet.material = falls;
+      for (const dx of [-10, 10]) {
+        const bank = M.CreateCylinder(
+          "cascade crag",
+          { diameterTop: 7, diameterBottom: 17, height: 36, tessellation: 9 },
+          s,
+        );
+        bank.position = xyz(d + dx, dx < 0 ? 35 : 24, 12);
+        bank.material = stone;
+        bank.rotation.x = dx * 0.017;
+      }
       for (let j = 0; j < 6; j++) {
         const puff = M.CreateSphere("foam", { diameter: 3.6, segments: 8 }, s);
-        puff.position = xyz(d - 5 + j * 2, 13, 0);
+        puff.position = xyz(d - 5 + j * 2, 22 - 1.98 * j, 0);
         puff.scaling.y = 0.5 + 0.2 * Math.sin(j);
         puff.material = foam;
       }

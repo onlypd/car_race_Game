@@ -166,7 +166,7 @@ export function effects(
   const soot = halo("#54505a");
   soot.alpha = 0.8;
   const cars = roots.map((root, i) => {
-    const field = M.CreateSphere("shield", { diameter: 4.9, segments: 12 }, s);
+    const field = M.CreateSphere("shield", { diameter: 4.9, segments: 24 }, s);
     field.parent = root;
     field.material = shield;
     field.scaling.set(0.7, 0.59, 1.06);
@@ -591,7 +591,13 @@ export function effects(
       a.shade.scaling.setAll(1 / (1 + p.lift * 0.19));
       a.brake.setEnabled(p.braking && !p.lift);
       a.field.setEnabled(p.shield > 0);
-      a.field.rotation.y = now * 1.9;
+      a.field.rotation.y = now * 0.59;
+      const pulse = 1 + 0.035 * Math.sin(now * (p.shield < 1 ? 17 : 5));
+      a.field.scaling.set(
+        0.69 * pulse,
+        0.565 * pulse,
+        ((specs[p.car].halfLength + 0.57) / 2.45) * pulse,
+      );
       a.aura.setEnabled(!!(p.heal || p.charge));
       a.aura.material = signs[p.heal ? 4 : 5].pad;
       a.aura.position.y = p.heal ? 0.12 + 1.6 * (1 - p.heal) : 0.11;
@@ -601,8 +607,8 @@ export function effects(
         if (p.boost) {
           jet.material = p.tow ? signs[5].solid : flame;
           jet.scaling.y =
-            1.24 + 0.33 * Math.sin(46 * now) + 0.24 * Math.sin(21 * now);
-          jet.position.z = -1.99 - jet.scaling.y / 2;
+            1.62 + 0.33 * Math.sin(46 * now) + 0.24 * Math.sin(21 * now);
+          jet.position.z = -specs[p.car].halfLength + 0.12 - jet.scaling.y / 2;
         }
       }
       if (a.contacts !== p.contacts && p.hit)

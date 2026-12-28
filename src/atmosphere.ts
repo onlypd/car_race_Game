@@ -201,7 +201,10 @@ export function atmosphere(
   }
   return {
     configure,
-    update: (seconds: number) => sky.setFloat("time", seconds),
+    update: (seconds: number, front: number) => {
+      sky.setFloat("time", seconds);
+      sky.setFloat("solarPower", night ? 0 : 1 - front * 0.9);
+    },
   };
 }
 
@@ -271,7 +274,15 @@ export function raceParticles(s: Scene, id: number) {
     w.updateSpeed = 0.016;
   }
   let running = false;
-  return (p: Driver, pos: V, h: number, length: number) => {
+  return (
+    p: Driver,
+    pos: V,
+    h: number,
+    length: number,
+    rain: number,
+    front: number,
+    cover: number,
+  ) => {
     if (!opt.particles) {
       if (running) {
         spray.stop();
@@ -296,11 +307,15 @@ export function raceParticles(s: Scene, id: number) {
           Math.min(
             245,
             (p.drifting ? 145 : 0) +
-              (wet ? speed * 1.65 : desert ? speed * 0.55 : 0) +
+              (rain > 0
+                ? speed * 1.65 * rain
+                : desert
+                  ? speed * (0.55 + front)
+                  : 0) +
               Math.max(0, Math.abs(p.side) - 4) * 5,
           );
     field.set(pos.x + Math.sin(h) * 18, pos.y, pos.z + Math.cos(h) * 18);
-    if (weather) weather.emitRate = quality * 425;
+    if (weather) weather.emitRate = quality * (150 + front * 415) * (1 - cover);
     if (!running) {
       spray.start();
       weather?.start();

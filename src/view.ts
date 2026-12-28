@@ -1,6 +1,9 @@
+import { arenaMaps, arenaD, clash, tunnel } from "./setpieces";
+import { conditions, tunnels } from "./conditions";
+import { grading } from "./grade";
 import { atmosphere, raceParticles } from "./atmosphere";
 import { aeroKit } from "./aero";
-import { climate } from "./climate";
+import { climate, cascadeSites } from "./climate";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { roadside, wildlife, rickshawBadge, jumps } from "./scenery";
@@ -8,8 +11,7 @@ import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { effects } from "./effects";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
-import { Effect } from "@babylonjs/core/Materials/effect";
-import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
+
 import { settings as opt } from "./config";
 import {
   Engine,
@@ -252,6 +254,28 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       l = w,
       r = 0,
     ) {
+      if (
+        x > 10 &&
+        x < 36 &&
+        h > 3 &&
+        cascadeSites[t.id].some((site) => d >= site - 90 && d < site + 12)
+      )
+        return;
+      if (
+        arenaMaps.includes(t.id) &&
+        d > arenaD - 250 &&
+        d < arenaD + 85 &&
+        x > 11 &&
+        h > 5
+      )
+        return;
+      if (
+        d > tunnels[t.id] &&
+        d < tunnels[t.id] + 220 &&
+        y > 6 &&
+        Math.abs(x) < 10
+      )
+        return;
       let list = shapes.get(key);
       if (!list) {
         list = [];
@@ -811,10 +835,12 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   });
   lights.intensity = 0.33;
   lights.isEnabled = opt.bloom;
-  Effect.ShadersStore["rushFragmentShader"] =
-    "precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform float speed; void main(){vec2 d=vUV-vec2(.5);vec2 off=d*speed*dot(d,d);gl_FragColor=(texture2D(textureSampler,vUV)+texture2D(textureSampler,vUV-off)+texture2D(textureSampler,vUV-off*2.0))/3.0;}";
-  let speed = 0,
-    blur: PostProcess | undefined;
+  tunnel(s, t, xyz, mat);
+  const battle = clash(s, t, xyz, mat);
+  const grade = grading(cam, t.id);
+  const initialFog = s.fogEnd,
+    originalSun = sun.intensity,
+    originalSky = hemi.intensity;
   const reflect = sky.clone()!;
   reflect.coordinatesMode = Texture.FIXED_EQUIRECTANGULAR_MODE;
   reflect.level = ice ? 0.32 : night ? 0.19 : 0.075;
@@ -872,13 +898,6 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         : Texture.NEAREST_SAMPLINGMODE,
     );
     road.diffuseTexture!.anisotropicFilteringLevel = opt.textures ? 8 : 1;
-    if (opt.blur && !blur) {
-      blur = new PostProcess("rush", "rush", ["speed"], null, 1, cam);
-      blur.onApply = (e) => e.setFloat("speed", speed);
-    } else if (!opt.blur && blur) {
-      blur.dispose();
-      blur = undefined;
-    }
   }
   configure();
   await s.whenReadyAsync();
@@ -1014,8 +1033,29 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       shock = Math.max(0, shock - dt * 4.5);
       sun.position = xyz(me.d + 18).subtract(sun.direction.scale(78));
       const seconds = performance.now() * 0.001;
-      skySystem.update(seconds);
-      wake(me, center, t.pose(me.d).h + me.yaw, cars[me.car].wheelbase * 0.5);
+      const racing = Math.max(0, state.time ?? 0);
+      const {
+        front,
+        tunnel: cover,
+        rain,
+      } = conditions(t.id, racing, me.d, t.len);
+      const impact = battle(me.d, racing);
+      if (opt.shake) shock = Math.max(shock, impact);
+      const dark = front * (1 - cover);
+      sun.intensity = originalSun * (1 - 0.56 * dark) * (1 - 0.72 * cover);
+      hemi.intensity = originalSky * (1 - 0.19 * dark);
+      s.fogEnd = initialFog * (1 - (t.id === 7 ? 0.22 : 0.38) * dark);
+      skySystem.update(seconds, dark);
+      grade(me, seconds, dark, cover, impact);
+      wake(
+        me,
+        center,
+        t.pose(me.d).h + me.yaw,
+        cars[me.car].wheelbase * 0.5,
+        rain,
+        front,
+        cover,
+      );
       flow(seconds);
       animate(me.d, seconds);
       cam.fov +=
@@ -1025,7 +1065,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           (me.boost ? 0.09 : 0) -
           cam.fov) *
         Math.min(1, dt * 6);
-      speed = me.v * 0.00055;
+
       if (opt.shake && me.hit) {
         const force = clamp(me.impact / 16, 0, 1) * me.hit;
         cam.position.y += Math.sin(performance.now() * 0.105) * force * 0.31;

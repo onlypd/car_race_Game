@@ -110,6 +110,11 @@ export function spin(canvas: HTMLCanvasElement, id: number) {
     dead = true;
     resize.disconnect();
     engine.stopRenderLoop();
-    void loading.finally(() => engine.dispose());
+    // The GLB resolves before Babylon finishes decoding its lighting LUT.
+    // Keep this scene alive for the decode callback on fast garage switches.
+    void loading.then(async () => {
+      await s.whenReadyAsync();
+      engine.dispose();
+    });
   };
 }

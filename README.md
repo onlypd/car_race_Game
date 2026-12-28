@@ -124,3 +124,11 @@ The final two arguments are a reference profile (0 sports, 1 sedan, 2 SUV, 5 pur
 In Settings, choose High or Ultra for both **Dynamic sky** and **God rays**. Medium uses animated clouds without shafts. Low uses the static panorama. Switching off Dynamic sky also turns off God rays. Sun shafts sample the main camera's image on daylight tracks and Inferno Rift. They stay off at night and on Glacier Crown.
 
 **Shadows** uses a car-following filtered shadow map (1024, 1536 or 2048 pixels on Medium, High or Ultra). The **Particles** switch controls tyre mist, rain spray, desert dust, snow and embers alongside combat effects. Nearby roadside meshes reuse GPU instance buffers. Cloud noise, particle sprites and water normals are generated on canvas at scene creation.
+
+## Circuits and live events
+
+The circuit screen shows the line, the green start marker and total race distance. The in-race map draws the completed part of the current lap in orange, with a heading arrow and live conditions. Nitro and Shield have independent countdown bars. The nine circuits use individual colour grades. A 70-second weather cycle follows the race clock and eases under cover. Weather and destruction are visual and leave the handling rules unchanged.
+
+The eight original maps include a lit 220 m tunnel. Breakwater Run, Red Mesa Relay, Mumbai Switchback and Inferno Rift feature a giant ape and a horned, plated creature fighting around a collapsing tower near the first 390 m. Waterfalls appear on Breakwater, Red Mesa, Pinecrest, Mumbai and Glacier. Inferno has lava falls. Apricot Hill retains its imported geometry.
+
+Run `node --import tsx tests/environment.ts` to check weather ranges, tunnel transitions and jump clearances.
