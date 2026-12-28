@@ -1032,12 +1032,12 @@ canvas.turntable {
 .wheel .utility {
   bottom: calc(var(--base-y) + var(--unit) * 1.68 + 10px);
 }
-.touchpad .powers {
+.touchpad .skill-buttons {
   left: 50%;
   transform: translateX(-50%);
   gap: 5px;
 }
-.touchpad .powers button {
+.touchpad .skill-buttons button {
   width: clamp(48px, 8vw, 69px);
   height: 56px;
   font-size: 11px;
@@ -1059,13 +1059,18 @@ canvas.turntable {
   border-color: white;
   box-shadow: 0 0 12px #ff521799;
 }
-@media (max-width: 600px) {
-  .touchpad .powers {
-    bottom: calc(var(--base-y) + 175px);
+@media (max-width: 500px) and (orientation: landscape) {
+  .touchpad .skill-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
   }
-  .touchpad .powers button {
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .touchpad .skill-buttons button {
     width: clamp(52px, 17vw, 68px);
   }
+}
+@media (max-width: 600px) {
   .mobile .pos {
     top: calc(3vh + 54px);
     left: 4vw;
@@ -1175,7 +1180,7 @@ canvas.turntable {
   margin: 0 0 0 5px;
 }
 @media (max-width: 600px) and (orientation: portrait) {
-  .touchpad .powers {
+  .touchpad .skill-buttons {
     bottom: calc(var(--base-y) + 126px);
   }
   .touchpad .utility {

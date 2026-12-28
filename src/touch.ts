@@ -28,7 +28,7 @@ export function touchControls(
  <div class="pedals"><button data-drive="brake">Brake</button><button data-drive="gas">Gas</button></div>
  <div class="utility"><button data-drive="rear">Look</button><button data-drive="reset">Reset</button></div>
  <button data-drive="drift">Drift</button>
- <div class="powers"><button data-drive="aim">↑ Front</button><button data-slot="0"></button><button data-slot="1"></button><button data-slot="2"></button></div>`;
+ <div class="skill-buttons"><button data-drive="aim">↑ Front</button><button data-slot="0"></button><button data-slot="1"></button><button data-slot="2"></button></div>`;
   const wheel = panel.querySelector<HTMLElement>('[data-drive="wheel"]')!;
   const aim = panel.querySelector("button[data-drive=aim]")!;
   const slots = panel.querySelectorAll<HTMLButtonElement>("[data-slot]");
