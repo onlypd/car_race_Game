@@ -118,3 +118,9 @@ node tools/sketchfab.mjs import MODEL_UID "Garage name" 0 180
 ```
 
 The final two arguments are a reference profile (0 sports, 1 sedan, 2 SUV, 5 pursuit SUV) and rotation in Blender degrees (0, 90, 180 or 270 so the nose faces -Y). Imported cars inherit the reference physics and class. Review fit, orientation and materials in the garage, then run npm run check, npm run physics, npm run laps and npm run build. Generic imports have static wheels until separate pivots are authored. Include the model, src/imported.json and credits in the same commit.
+
+## Race graphics
+
+In Settings, choose High or Ultra for both **Dynamic sky** and **God rays**. Medium uses animated clouds without shafts. Low uses the static panorama. Switching off Dynamic sky also turns off God rays. Sun shafts sample the main camera's image on daylight tracks and Inferno Rift. They stay off at night and on Glacier Crown.
+
+**Shadows** uses a car-following filtered shadow map (1024, 1536 or 2048 pixels on Medium, High or Ultra). The **Particles** switch controls tyre mist, rain spray, desert dust, snow and embers alongside combat effects. Nearby roadside meshes reuse GPU instance buffers. Cloud noise, particle sprites and water normals are generated on canvas at scene creation.

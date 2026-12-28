@@ -1,3 +1,4 @@
+import { atmosphere, raceParticles } from "./atmosphere";
 import { aeroKit } from "./aero";
 import { climate } from "./climate";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
@@ -546,7 +547,16 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       // The small mirror needs walls, rivals, pickups and the roadway.
       // Keep the dense scenery and crowds out of its render pass.
       m.layerMask = 1;
-      sectors.push({ m, list, buffer: new Float32Array(list.length * 16) });
+      if (!list.length) {
+        m.setEnabled(false);
+        return;
+      }
+      // Allocate once. Cull into the same updatable matrix buffer each time.
+      const buffer = new Float32Array(list.length * 16);
+      m.doNotSyncBoundingInfo = true;
+      m.thinInstanceSetBuffer("matrix", buffer, 16, false);
+      m.setEnabled(false);
+      sectors.push({ m, list, buffer });
       m.alwaysSelectAsActiveMesh = true;
     }
     const { palette, panels } = roadside(s, t, place, mat, rnd);
@@ -762,7 +772,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   sun.shadowMinZ = 0.2;
   sun.shadowMaxZ = 170;
   sun.shadowFrustumSize = 98;
-  const shadow = new ShadowGenerator(opt.preset === 3 ? 2048 : 1024, sun);
+  const shadowSize = () =>
+    opt.preset === 3 ? 2048 : opt.preset === 2 ? 1536 : 1024;
+  const shadow = new ShadowGenerator(shadowSize(), sun);
   shadow.usePercentageCloserFiltering = true;
   shadow.bias = 0.00045;
   shadow.normalBias = 0.028;
@@ -778,6 +790,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       (t.id === 5 && m.name.includes("Cube"))
     )
       shadow.addShadowCaster(m, false);
+  const skySystem = atmosphere(s, cam, dome, sky, t.id);
+  const wake = raceParticles(s, t.id);
   const drawEffects = effects(
     s,
     t,
@@ -828,7 +842,18 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     slowFrames = fastFrames = 0;
   }
   function configure() {
+    skySystem.configure();
     s.shadowsEnabled = opt.shadows;
+    if (opt.shadows) {
+      if (shadow.mapSize !== shadowSize()) shadow.mapSize = shadowSize();
+      shadow.filteringQuality =
+        opt.preset === 3
+          ? ShadowGenerator.QUALITY_HIGH
+          : opt.preset === 1
+            ? ShadowGenerator.QUALITY_LOW
+            : ShadowGenerator.QUALITY_MEDIUM;
+      sun.shadowFrustumSize = opt.preset === 3 ? 112 : 88;
+    }
     scale = opt.scale;
     slowFrames = fastFrames = 0;
     engine.setHardwareScalingLevel(1 / opt.scale);
@@ -988,8 +1013,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
       }
       shock = Math.max(0, shock - dt * 4.5);
       sun.position = xyz(me.d + 18).subtract(sun.direction.scale(78));
-      flow(performance.now() * 0.001);
-      animate(me.d, performance.now() * 0.001);
+      const seconds = performance.now() * 0.001;
+      skySystem.update(seconds);
+      wake(me, center, t.pose(me.d).h + me.yaw, cars[me.car].wheelbase * 0.5);
+      flow(seconds);
+      animate(me.d, seconds);
       cam.fov +=
         (0.82 +
           portrait * 0.18 +
@@ -1038,7 +1066,11 @@ export async function view(t: Track, drivers: Driver[], id: string) {
             }
           }
           m.setEnabled(n > 0);
-          if (n) m.thinInstanceSetBuffer("matrix", buffer.subarray(0, n), 16);
+          if (n) {
+            m.thinInstanceCount = n / 16;
+            m.thinInstanceBufferUpdated("matrix");
+            m.thinInstanceRefreshBoundingInfo(false);
+          }
         }
       }
       ready = true;

@@ -21,7 +21,8 @@ export function climate(
 ) {
   const surface = water.material as StandardMaterial;
   const ripple = new DynamicTexture("ripples", 256, s, true);
-  const c = ripple.getContext();
+  const c = ripple.getContext() as CanvasRenderingContext2D;
+  const normal = c.createImageData(256, 256);
   for (let y = 0; y < 256; y++)
     for (let x = 0; x < 256; x += 2) {
       const u = (Math.PI * x) / 128,
@@ -34,9 +35,13 @@ export function climate(
         128 +
         45 * Math.sin(v * 23 + 3 * Math.sin(u * 2)) +
         15 * Math.cos(37 * v - u * 5);
-      c.fillStyle = "rgb(" + Math.round(a) + "," + Math.round(b) + ",243)";
-      c.fillRect(x, y, 2, 1);
+      const i = (y * 256 + x) * 4;
+      normal.data[i] = normal.data[i + 4] = a;
+      normal.data[i + 1] = normal.data[i + 5] = b;
+      normal.data[i + 2] = normal.data[i + 6] = 243;
+      normal.data[i + 3] = normal.data[i + 7] = 255;
     }
+  c.putImageData(normal, 0, 0);
   ripple.update();
   ripple.uScale = 180;
   ripple.vScale = 220;

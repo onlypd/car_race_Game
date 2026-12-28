@@ -860,6 +860,8 @@ function popup(key: string) {
         '<div class="checks">' +
         [
           "shadows",
+          "skyShader",
+          "godRays",
           "reflections",
           "textures",
           "particles",
@@ -874,6 +876,8 @@ function popup(key: string) {
             button(
               (
                 {
+                  skyShader: "Dynamic sky",
+                  godRays: "God rays",
                   blur: "Motion blur",
                   textures: "High texture filtering",
                   fps: "FPS display",
@@ -1009,6 +1013,8 @@ function act(a: string) {
     if (a.startsWith("set")) {
       let k = a.slice(3);
       (opt as any)[k] = !(opt as any)[k];
+      if (k === "godRays" && opt.godRays) opt.skyShader = true;
+      if (k === "skyShader" && !opt.skyShader) opt.godRays = false;
       if (!["shake", "fps", "adaptive"].includes(k)) opt.preset = 4;
     }
     if (a.startsWith("scale")) {

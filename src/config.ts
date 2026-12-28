@@ -4,6 +4,8 @@ export function quality(i: number) {
     preset: i,
     scale: [0.6, 0.85, 1, 1.2][i],
     shadows: i > 0,
+    skyShader: i > 0,
+    godRays: i > 1,
     reflections: i > 0,
     textures: i > 0,
     particles: i > 0,
@@ -11,8 +13,9 @@ export function quality(i: number) {
     blur: i > 2,
   };
 }
+const saved = JSON.parse(localStorage.apex || "{}");
 export const settings = {
-  ...quality(1),
+  ...quality([0, 1, 2, 3].includes(saved?.preset) ? saved.preset : 1),
   touch: "Auto",
   shake: true,
   cap: 60,
@@ -22,7 +25,7 @@ export const settings = {
   music: 0.49,
   engine: 0.64,
   effects: 0.7,
-  ...JSON.parse(localStorage.apex || "{}"),
+  ...saved,
 } as ReturnType<typeof quality> & {
   touch: string;
   shake: boolean;

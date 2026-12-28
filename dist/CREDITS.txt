@@ -430,3 +430,8 @@ apricot.glb • User-supplied source/apricot.glb (GT3 Revisited), unchanged.
 view8.webp • In-game capture. Circuit geometry and textures belong to their respective owners.
 
 Ford Police Interceptor Utility 2020 • User-supplied Ford_Police_Interceptor_Utility_2020_lights.glb. Scaled, simplified and given wheel pivots in tools/ford.py. Original creator and licensing information absent from archive.
+
+911 Circuit RS • In-game aero kit, paint and tuning variant of car12.glb.
+The adapted car including its kit is available under CC BY-SA 4.0 as above.
+Ciaz Touring • In-game aero kit, paint and tuning variant of BHP3D's
+2021 Suzuki Ciaz, CC BY 4.0 as above. Both use existing model files.
