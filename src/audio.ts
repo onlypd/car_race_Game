@@ -1,6 +1,6 @@
 import { settings as opt } from "./config";
 import type { Burst } from "./combat";
-import { gear, cars, Driver, items, clamp, gapOnTrack } from "./shared";
+import { tach, cars, Driver, items, clamp, gapOnTrack } from "./shared";
 let ctx: AudioContext,
   master: GainNode,
   music: GainNode,
@@ -133,10 +133,7 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
   const k = cars[p.car].pitch,
     load = (Math.abs(p.v) * 3.6) / cars[p.car].max,
     rpm =
-      0.58 +
-      0.18 * p.throttle +
-      Math.min(1.34, (load * cars[p.car].gears) / (gear(p) + 0.18)) * 0.99 +
-      0.25 * load;
+      0.58 + 0.18 * p.throttle + Math.min(1.34, tach(p) / 7500) + 0.25 * load;
   const gas = p.throttle;
   low(0.39 - gas * 0.17, k * rpm);
   high(0.065 + gas * 0.3, rpm * k * 1.42);
@@ -195,6 +192,9 @@ export function sound(p: Driver, ds: Driver[], time: number, length: number) {
               "strike",
               "maximize_001",
               "bang",
+              "open_001",
+              "strike",
+              "glitch_001",
             ][item] || "error_001",
         dx,
         1,

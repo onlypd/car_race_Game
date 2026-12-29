@@ -15,6 +15,7 @@ import {
   colors,
   Driver,
   gapOnTrack,
+  gear,
   Track,
 } from "./shared";
 import { glyphs } from "./icons";
@@ -498,6 +499,31 @@ export function effects(
       stream.subMeshes[0].refreshBoundingInfo();
     }
   }
+  const lastGear = new Map<string, number>();
+  const black = lit("singularity", "#07011a");
+
+  function marker() {
+    const root = new TransformNode("hazard", s);
+    const ring = M.CreateTorus(
+      "strike radius",
+      { diameter: 2, thickness: 0.045, tessellation: 48 },
+      s,
+    );
+    ring.parent = root;
+    const core = M.CreateSphere("core", { diameter: 2, segments: 10 }, s);
+    core.parent = root;
+    const disks = Array.from({ length: 4 }, () => {
+      const m = M.CreateTorus(
+        "orbit",
+        { diameter: 2, thickness: 0.1, tessellation: 28 },
+        s,
+      );
+      m.parent = core;
+      return m;
+    });
+    return Object.assign(root, { ring, core, disks });
+  }
+  const markers: ReturnType<typeof marker>[] = [];
   return (
     state: {
       drivers: Driver[];
@@ -505,6 +531,7 @@ export function effects(
       patches: Patch[];
       bolts?: Bolt[];
       storms?: Storm[];
+      hazards?: import("./combat").Hazard[];
       bursts?: Burst[];
     },
     me: Driver,
@@ -518,6 +545,46 @@ export function effects(
     }
     const near = (d: number) => Math.abs(gapOnTrack(d - me.d, t.len));
     count = 0;
+    let active = 0;
+    for (const a of state.hazards || []) {
+      if (near(a.d) > 260) continue;
+      const node = markers[active] ?? (markers[active] = marker());
+      active++;
+      node.setEnabled(true);
+      node.position = xyz(a.d, a.x, 0.14);
+      node.rotation.set(slope(a.d), t.pose(a.d).h, 0);
+      const { core, ring, disks } = node,
+        hole = a.kind === 9,
+        drone = a.kind === 11,
+        remaining = a.delay - a.age;
+      const light = signs[a.kind].solid;
+      ring.material = light;
+      ring.scaling.setAll(
+        (hole ? 5 : drone ? 4 : 5.5) * (1 + 0.04 * Math.sin(now * 16)),
+      );
+      core.material = hole || drone ? black : light;
+      core.position.y = hole
+        ? 2
+        : drone
+          ? Math.max(0.5, Math.min(5, remaining * 18))
+          : 1 + 32 * Math.max(0, remaining) ** 2;
+      core.rotation.y = now * (drone ? 2 : 6);
+      core.scaling.setAll(hole ? 1.65 : drone ? 0.85 : 1.3);
+      core.scaling.y *= drone ? 0.45 : 1;
+      disks.forEach((m, i) => {
+        m.material = light;
+        const x = i % 2 ? 1 : -1,
+          z = i < 2 ? 1 : -1;
+        m.position.set(
+          drone ? x : 0,
+          drone ? 0 : hole ? 0 : i * 0.9,
+          drone ? z : 0,
+        );
+        m.scaling.setAll(drone ? 0.66 : hole ? 1.3 + i * 0.42 : 1 - i * 0.22);
+        m.rotation.set(hole ? x * 0.36 : 0, now * 4, hole ? z * 0.27 : 0);
+      });
+    }
+    for (let i = active; i < markers.length; i++) markers[i].setEnabled(false);
     lightning(state.storms || [], near, now);
     reflections.forEach((m, i) => {
       m.setEnabled(settings.reflections);
@@ -602,12 +669,19 @@ export function effects(
       a.aura.material = signs[p.heal ? 4 : 5].pad;
       a.aura.position.y = p.heal ? 0.12 + 1.6 * (1 - p.heal) : 0.11;
       a.aura.rotation.z = now * 3;
+      const gearNow = gear(p);
+      if (gearNow > (lastGear.get(p.id) ?? gearNow) && p.throttle > 0.6)
+        lastGear.set(p.id + "flash", now + 0.115);
+      lastGear.set(p.id, gearNow);
+      const flash = (lastGear.get(p.id + "flash") || 0) > now;
       for (const jet of a.jets) {
-        jet.setEnabled(p.boost > 0);
-        if (p.boost) {
+        jet.setEnabled(p.boost > 0 || flash);
+        if (p.boost || flash) {
           jet.material = p.tow ? signs[5].solid : flame;
           jet.scaling.y =
-            1.62 + 0.33 * Math.sin(46 * now) + 0.24 * Math.sin(21 * now);
+            (flash && !p.boost ? 0.7 : 1.62) +
+            0.33 * Math.sin(46 * now) +
+            0.24 * Math.sin(21 * now);
           jet.position.z = -specs[p.car].halfLength + 0.12 - jet.scaling.y / 2;
         }
       }

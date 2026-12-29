@@ -122,7 +122,12 @@ export function touchControls(
         const item = p.slots[i];
         if (button.dataset.item !== String(item)) {
           button.dataset.item = String(item);
-          button.innerHTML = item < 0 ? "Empty" : badge(item) + items[item];
+          button.title = items[item] || "Empty";
+          button.innerHTML =
+            item < 0
+              ? "Empty"
+              : badge(item) +
+                (["Vortex", "Meteor", "Drone"][item - 9] || items[item]);
           button.style.setProperty("--accent", colors[item] || "#aaa");
         }
         button.disabled = item < 0 || p.cd > 0;

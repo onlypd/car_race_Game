@@ -9,6 +9,8 @@ import {
   blank,
   lengths,
   gear,
+  tach,
+  gapOnTrack,
   roadSpeed,
   cars,
   circuit,
@@ -223,6 +225,18 @@ function title() {
       "</span></footer>",
   );
 }
+import {
+  profile,
+  award,
+  locked,
+  refresh,
+  career,
+  saveCareer,
+  standings,
+} from "./career";
+refresh();
+let receipt = "",
+  camera = 0;
 function menu() {
   page = "menu";
   shell(
@@ -238,6 +252,15 @@ function menu() {
           ),
         )
         .join("") +
+      button(
+        "Career · Lv " +
+          (1 + Math.floor(profile.xp / 500)) +
+          " / " +
+          profile.coins +
+          " coins",
+        "career",
+        "flag",
+      ) +
       "</div>",
   );
 }
@@ -298,7 +321,9 @@ function garage() {
       '</div></div><div class="line"><input id="driver" aria-label="Driver name" maxlength="14" value="' +
       name +
       '">' +
-      go("Select", "choose") +
+      (locked(car)
+        ? go("Unlock 600 / " + profile.coins, "unlockCar")
+        : go("Select", "choose")) +
       "</div>",
   );
 }
@@ -495,7 +520,8 @@ function lobby(result = false) {
     .join("");
   shell(
     result ? "Results" : "Starting grid",
-    '<div class="panel"><div class="row"><label>' +
+    (result && receipt ? "<strong>" + receipt + "</strong>" : "") +
+      '<div class="panel"><div class="row"><label>' +
       "Class " +
       (state.division ?? "Open") +
       " / " +
@@ -546,11 +572,20 @@ function subject(): Driver {
 }
 async function snapshot(s: any) {
   if (s.phase === "lobby" || s.phase === "grid") {
+    receipt = "";
     finishAt = 0;
     skipped = false;
     watch = "";
     finalSnap = null;
   }
+  const driver = s.drivers.find((d: Driver) => d.id === room.sessionId);
+  if (driver?.finish && !receipt)
+    receipt = award(
+      driver,
+      [...s.drivers].sort(rank).indexOf(driver) + 1,
+      s.drivers.length,
+      !(room instanceof LocalRoom),
+    );
   // Solo and the last multiplayer finisher can go directly to results.
   // Keep the race node order intact while the camera rolls.
   if (s.phase === "results" && page === "race" && world && !skipped) {
@@ -698,7 +733,7 @@ function display(now: number) {
     )
     .join("");
   if (!hud.firstElementChild) {
-    hud.innerHTML = `<div class="hud"><div class="weather"></div><div class="faint"></div><div class="pulse-flash"></div><div class="danger" role="alert">⚠ PULSE INCOMING</div>
+    hud.innerHTML = `<div class="hud"><div class="weather"></div><div class="dash"></div><div class="faint"></div><div class="pulse-flash"></div><div class="danger" role="alert">⚠ PULSE INCOMING</div>
  <div class="finishbar"><b></b><button data-a="skipfilm"></button></div>
       <div class="mirror"><b></b><span></span></div><div class="tow"><span></span><div></div></div>
       <div class="pos"><strong></strong> / ${list.length}<div class="board"></div></div>
@@ -707,7 +742,7 @@ function display(now: number) {
       <div class="radar"><label></label>${map}${state.drivers.map(() => '<circle r="35" fill="#fff" stroke="#070d17" stroke-width="14"/>').join("")}<path class="pin" d="M0 86 L59 -55 L0 -32 L-59 -55 Z" fill="#ff5724" stroke="#111520" stroke-width="16"/></svg><small></small></div>
       <div class="powers"><div class="nitro"><b>» Nitro</b><span></span></div><div class="guard"><b>⛨ Shield</b><span></span></div></div>
       <div class="slots"></div>
-      <div class="speed"><span></span><strong></strong> KM/H<div></div></div>
+      <div class="speed"><span></span><strong></strong> KM/H<small class="rpm"></small><div></div></div>
       <div class="statusbar"></div>
     </div>`;
   }
@@ -752,6 +787,14 @@ function display(now: number) {
     $(".finishbar button").style.display =
       watch && contenders().length < 2 ? "none" : "";
   }
+  $(".hud").classList.toggle("icepaint", profile.paint);
+  $(".dash").style.setProperty("--steer", p.steer * 85 + "deg");
+  $(".hud").classList.toggle("bonnet", !cinema && !rear && camera === 1);
+  $(".hud").classList.toggle("cockpit", !cinema && !rear && camera === 2);
+  const drone = state.hazards?.some(
+    (h: any) => h.target === p.id && h.age < h.delay,
+  );
+  text(".danger", drone ? "⚠ DRONE LOCK" : "⚠ PULSE INCOMING");
   const hp = p.hp ?? 100;
   text(
     ".health",
@@ -762,7 +805,7 @@ function display(now: number) {
     hp < 35 ? "#ff624b" : hp < 60 ? "#ffc555" : "#5dfbaf";
   $(".hud").classList.toggle(
     "threat",
-    !cinema && incomingPulse(p, state.bolts || [], track.len),
+    !cinema && (drone || incomingPulse(p, state.bolts || [], track.len)),
   );
   $(".pulse-flash").style.opacity = String(
     cinema ? 0 : 0.93 * (p.pulseLock || 0) ** 3,
@@ -847,6 +890,7 @@ function display(now: number) {
   html(".slots", slots);
   $(".slots").style.setProperty("--cd", (100 * p.cd) / 0.6 + "%");
   text(".speed strong", Math.round(Math.abs(p.v * 3.6)).toString());
+  text(".rpm", tach(p) + " RPM");
   text(".speed span", p.v < 0 ? "R" : p.v < 0.5 ? "N" : String(gear(p)));
   $(".speed div").style.width =
     clamp((Math.abs(p.v) * 360) / cars[p.car].max, 1, 100) + "%";
@@ -911,89 +955,102 @@ function popup(key: string) {
     Math.round(opt[k] * 100) +
     '"></label>';
   let body =
-    key === "settings"
-      ? line("touch", "Touch controls", opt.touch) +
-        '<div class="sliders">' +
-        slider("master") +
-        slider("music") +
-        slider("engine") +
-        slider("effects") +
-        "</div>" +
-        line("preset", "Graphics", presets[opt.preset]) +
-        line("scale", "Render scale", Math.round(100 * opt.scale) + "%") +
-        line("cap", "FPS cap", opt.cap) +
-        '<div class="checks">' +
-        [
-          "shadows",
-          "skyShader",
-          "godRays",
-          "reflections",
-          "textures",
-          "particles",
-          "bloom",
-          "blur",
-          "shake",
-          "fps",
-          "adaptive",
-          "fullscreen",
-        ]
-          .map((k) =>
-            button(
-              (
-                {
-                  skyShader: "Dynamic sky",
-                  godRays: "God rays",
-                  blur: "Motion blur",
-                  textures: "High texture filtering",
-                  fps: "FPS display",
-                  adaptive: "Dynamic resolution",
-                  shake: "Camera shake",
-                } as any
-              )[k] || k,
-              "set" + k,
-              (
-                k === "fullscreen"
-                  ? document.fullscreenElement
-                  : (opt as any)[k]
-              )
-                ? "check"
-                : "plus",
-            ),
-          )
-          .join("") +
-        "</div>"
-      : key === "help"
-        ? '<div class="instructions">Touch · Choose Arrows or Wheel in Settings. Drag the wheel sideways. Hold Gas or Brake to drive or reverse. Tap Front / Rear to change aim, then tap a skill. Hold Look to aim behind.<br>Mouse · Hold left to accelerate or right to brake. Drag sideways to steer. Middle click fires, Shift fires behind.<br>WASD · Steer, throttle, brake & reverse<br>Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
-          items
-            .map(
-              (n, i) =>
-                '<p style="color:' +
-                colors[i] +
-                '">' +
-                badge(i) +
-                " " +
-                n +
-                " <span>" +
-                [
-                  "Boost for 2.3 seconds",
-                  "Block Pulse in either direction for 5 seconds",
-                  "Homing • 200 m · 1 s flash and stop",
-                  "Throw behind or ↑ ahead · lasts 9 s",
-                  "Restore 100 HP, grip and speed",
-                  "Follow 4–42 m behind for 0.8 s to launch",
-                  "3 strikes at 200 m • 7 s field · 1 s slow and fade",
-                  "Vault over hazards and traffic",
-                  "Scatter rivals within 22 m",
-                ][i] +
-                "</span></p>",
+    key === "Career"
+      ? career()
+      : key === "settings"
+        ? line("touch", "Touch controls", opt.touch) +
+          '<div class="sliders">' +
+          slider("master") +
+          slider("music") +
+          slider("engine") +
+          slider("effects") +
+          "</div>" +
+          line("preset", "Graphics", presets[opt.preset]) +
+          line("scale", "Render scale", Math.round(100 * opt.scale) + "%") +
+          line("cap", "FPS cap", opt.cap) +
+          '<div class="checks">' +
+          [
+            "shadows",
+            "skyShader",
+            "godRays",
+            "reflections",
+            "textures",
+            "particles",
+            "bloom",
+            "blur",
+            "shake",
+            "nearMiss",
+            "rumble",
+            "fps",
+            "adaptive",
+            "fullscreen",
+          ]
+            .map((k) =>
+              button(
+                (
+                  {
+                    skyShader: "Dynamic sky",
+                    godRays: "God rays",
+                    blur: "Motion blur",
+                    textures: "High texture filtering",
+                    fps: "FPS display",
+                    adaptive: "Dynamic resolution",
+                    shake: "Camera shake",
+                    nearMiss: "Local near-miss slow motion",
+                    rumble: "Controller vibration",
+                  } as any
+                )[k] || k,
+                "set" + k,
+                (
+                  k === "fullscreen"
+                    ? document.fullscreenElement
+                    : (opt as any)[k]
+                )
+                  ? "check"
+                  : "plus",
+              ),
             )
-            .join("")
-        : key === "credits"
-          ? '<p>F1 2022 Generic • TheoDevF1 (CC BY-NC-ND 4.0, unchanged)<br>Fortuner • David_Holiday and Suzuki Ciaz • BHP3D (CC BY 4.0, adapted)<br>Porsche 911 Carrera 4S • Lionsharp Studios (CC BY-SA 4.0), adapted for Apex Riot</p><p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
-          : go("Resume", "close") +
-            button("Settings", "settings", "settings") +
-            button("Controls", "help", "keyboard") +
-            button("Leave race", "exit", "arrow-left");
+            .join("") +
+          "</div>"
+        : key === "help"
+          ? '<div class="instructions">Touch · Choose Arrows or Wheel in Settings. Drag the wheel sideways. Hold Gas or Brake to drive or reverse. Tap Front / Rear to change aim, then tap a skill. Hold Look to aim behind.<br>Mouse · Hold left to accelerate or right to brake. Drag sideways to steer. Middle click fires, Shift fires behind.<br>WASD · Steer, throttle, brake & reverse<br>V · Camera &nbsp; Space · Drift &nbsp; C · Rear view &nbsp; R · Recover &nbsp; Q / E / F · Items<br>↑ / ↓ · First filled slot forward / backward · Shift + slot for rear<br>Gamepad · Left stick, RT / LT, A, Y, B, LB / RB / X • hold Y to fire back<br>Esc / Start · Options &nbsp; · &nbsp; Race continues online</div>' +
+            items
+              .map(
+                (n, i) =>
+                  '<p style="color:' +
+                  colors[i] +
+                  '">' +
+                  badge(i) +
+                  " " +
+                  n +
+                  " <span>" +
+                  [
+                    "Boost for 2.3 seconds",
+                    "Block Pulse in either direction for 5 seconds",
+                    "Homing • 200 m · 1 s flash and stop",
+                    "Throw behind or ↑ ahead · lasts 9 s",
+                    "Restore 100 HP, grip and speed",
+                    "Follow 4–42 m behind for 0.8 s to launch",
+                    "3 strikes at 200 m • 7 s field · 1 s slow and fade",
+                    "Vault over hazards and traffic",
+                    "Scatter rivals within 22 m",
+                    "Gravity well at 65 m · pulls for 4 s",
+                    "Five staggered impacts · dodge the rings",
+                    "Locks within 200 m · dodge at the last moment",
+                  ][i] +
+                  "</span></p>",
+              )
+              .join("")
+          : key === "credits"
+            ? '<p>F1 2022 Generic • TheoDevF1 (CC BY-NC-ND 4.0, unchanged)<br>Fortuner • David_Holiday and Suzuki Ciaz • BHP3D (CC BY 4.0, adapted)<br>Porsche 911 Carrera 4S • Lionsharp Studios (CC BY-SA 4.0), adapted for Apex Riot</p><p>Models • Quaternius & Kenney</p><p>Photography & asphalt • Poly Haven</p><p>Lobby • Overdrive, made with Sound</p><p>Race • Rival Racers<br><a href="https://www.facebook.com/BogartVGM/" target="_blank">Bogart VGM</a> • CC BY 4.0</p><p>Engine • qubodup (Iwan Gabovitch), CC BY 3.0<br>Effects • Trigger Rally & Kenney</p><p>Lucide icons • Barlow & Archivo Black</p><a href="/CREDITS.txt" target="_blank">Full sources and licenses ↗</a>'
+            : go("Resume", "close") +
+              button(
+                "View · " + ["Chase", "Bonnet", "Cockpit"][camera] + " (V)",
+                "camera",
+              ) +
+              button("Settings", "settings", "settings") +
+              button("Controls", "help", "keyboard") +
+              button("Leave race", "exit", "arrow-left");
   const a = (document.activeElement as HTMLElement)?.dataset.a;
   overlay.innerHTML =
     '<div class="modal panel"><h3>' +
@@ -1023,6 +1080,21 @@ document.oninput = (e) => {
   }
 };
 function act(a: string) {
+  if (a === "paint" && profile.xp >= 500) {
+    profile.paint = !profile.paint;
+    saveCareer();
+    a = "career";
+  }
+  if (a === "career") {
+    popup("Career");
+    void standings(httpEndpoint);
+    return;
+  }
+  if (a === "camera") {
+    camera = (camera + 1) % 3;
+    popup("");
+    return;
+  }
   if (a === "skipfilm" && finishAt) {
     if (finalSnap) {
       skipped = true;
@@ -1080,7 +1152,8 @@ function act(a: string) {
       (opt as any)[k] = !(opt as any)[k];
       if (k === "godRays" && opt.godRays) opt.skyShader = true;
       if (k === "skyShader" && !opt.skyShader) opt.godRays = false;
-      if (!["shake", "fps", "adaptive"].includes(k)) opt.preset = 4;
+      if (!["shake", "nearMiss", "rumble", "fps", "adaptive"].includes(k))
+        opt.preset = 4;
     }
     if (a.startsWith("scale")) {
       opt.scale = clamp(
@@ -1133,7 +1206,18 @@ function act(a: string) {
     garage();
     return;
   }
-  if (a === "choose") {
+  if (a === "unlockCar" && locked(car)) {
+    if (profile.coins < 600) {
+      act("career");
+      return;
+    }
+    profile.coins -= 600;
+    profile.unlocked.push(car);
+    saveCareer();
+    garage();
+    return;
+  }
+  if (a === "choose" && !locked(car)) {
     name = name || "Driver";
     if (mode === "3") codeEntry();
     else if (mode === "4") join();
@@ -1239,6 +1323,8 @@ function nav(k: string) {
 const driveKey = (code: string) =>
   /^(Key[WASDC]|Arrow(Left|Right|Up|Down)|Space)$/.test(code);
 addEventListener("keydown", (e) => {
+  if (e.code === "KeyV" && !e.repeat && page === "race" && !dialog)
+    camera = (camera + 1) % 3;
   keys.add(e.code);
   if (e.repeat) return;
   if (
@@ -1502,6 +1588,8 @@ setInterval(pollControls, 33);
 let lastHUD = 0,
   frames: number[] = [],
   pred: Driver | undefined;
+let nextPass = 0,
+  nextRumble = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
   if (
@@ -1568,6 +1656,44 @@ function frame(now: number) {
     (window as any).race.trace?.push(
       drivers.find((p: Driver) => p.id === room.sessionId).d,
     );
+  const pilot = drivers.find((p: Driver) => p.id === room.sessionId);
+  if (pilot && !pilot.finish && state.phase === "race") {
+    if (pilot.hit > 0.31 && opt.rumble && now > nextRumble) {
+      nextRumble = now + 450;
+      navigator
+        .getGamepads?.()?.[0]
+        ?.vibrationActuator?.playEffect?.("dual-rumble", {
+          duration: 150,
+          strongMagnitude: clamp(pilot.impact / 20, 0, 1),
+          weakMagnitude: 0.45,
+        })
+        .catch(() => {});
+    }
+    if (
+      opt.nearMiss &&
+      room instanceof LocalRoom &&
+      now > nextPass &&
+      pilot.v > 32 &&
+      !pilot.hit &&
+      drivers.some((q: Driver) => {
+        const clearance =
+          Math.abs(q.x - pilot.x) -
+          cars[q.car].halfWidth -
+          cars[pilot.car].halfWidth;
+        return (
+          q.online &&
+          !q.finish &&
+          pilot.v > q.v + 7 &&
+          clearance > 0.1 &&
+          clearance < 0.8 &&
+          Math.abs(gapOnTrack(q.d - pilot.d, track.len)) < 2
+        );
+      })
+    ) {
+      room.slowUntil = now + 480;
+      nextPass = now + 5500;
+    }
+  }
   const elapsed = Math.max(0.001, (now - finishAt) / 1000);
   if (
     finishAt &&
@@ -1602,7 +1728,15 @@ function frame(now: number) {
     });
   }
   world.render(
-    { ...state, ...local, drivers, focus: watch, cinema, bursts: pending },
+    {
+      ...state,
+      ...local,
+      drivers,
+      camera,
+      focus: watch,
+      cinema,
+      bursts: pending,
+    },
     dt,
     rear,
     local?.age ?? age,

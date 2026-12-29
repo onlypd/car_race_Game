@@ -4,6 +4,8 @@ import express from "express";
 import compression from "compression";
 import { createServer } from "node:http";
 import { Simulation } from "./src/simulation";
+import { rank } from "./src/shared";
+const scores = new Map<string, number>();
 class Grid extends Room {
   maxClients = 8;
   game!: Simulation;
@@ -24,6 +26,7 @@ class Grid extends Room {
         }
       });
     }
+    let scored = -1;
     this.setSimulationInterval(() => {
       const rate = Number(process.env.TEST_RATE);
       const snap = game.advance(
@@ -31,6 +34,22 @@ class Grid extends Room {
           ? Math.max(1, Math.min(20, rate))
           : 1,
       );
+      if (snap?.phase === "results" && scored !== snap.round) {
+        scored = snap.round;
+        if (snap.drivers.filter((d) => !d.bot).length > 1) {
+          [...snap.drivers].sort(rank).forEach((d, i) => {
+            if (
+              !d.bot &&
+              d.finish &&
+              (scores.size < 5000 || scores.has(d.name))
+            )
+              scores.set(
+                d.name,
+                (scores.get(d.name) || 0) + [25, 18, 15, 12, 10, 8, 6, 4][i],
+              );
+          });
+        }
+      }
       if (snap) this.broadcast("snap", snap);
     }, 1000 / 30);
   }
@@ -57,6 +76,11 @@ class Grid extends Room {
   }
 }
 const app = express();
+app.get("/standings", (_, r) => {
+  r.header("Access-Control-Allow-Origin", "*")
+    .header("Cache-Control", "no-store")
+    .json([...scores].sort((a, b) => b[1] - a[1]));
+});
 app.options("/health", (_, r) => {
   r.header("Access-Control-Allow-Origin", "*")
     .header("Access-Control-Allow-Methods", "GET, OPTIONS")

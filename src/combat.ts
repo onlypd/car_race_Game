@@ -96,7 +96,18 @@ export function incomingPulse(p: Driver, bolts: Bolt[], length: number) {
     );
   });
 }
+export type Hazard = {
+  kind: number;
+  owner: string;
+  d: number;
+  x: number;
+  age: number;
+  delay: number;
+  target?: string;
+  affected: string[];
+};
 export class Combat {
+  hazards: Hazard[] = [];
   storms: Storm[] = [];
   bolts: Bolt[] = [];
   patches: Patch[] = [];
@@ -126,6 +137,32 @@ export class Combat {
     p.uses++;
     say(p, items[n]);
     switch (n) {
+      case 9:
+      case 10:
+      case 11: {
+        const dir = backward ? -1 : 1;
+        const target = targetFor(p, drivers, length, dir);
+        for (let j = 0; j < (n === 10 ? 5 : 1); j++) {
+          this.hazards.push({
+            kind: n,
+            owner: p.id,
+            age: 0,
+            affected: [],
+            d: n === 11 ? p.d : p.d + dir * (n === 9 ? 65 : 80 + j * 21),
+            x: n === 10 ? [0, -5, 5, -3, 3][j] : p.x,
+            delay: n === 10 ? 1 + j * 0.29 : n === 11 ? 1.65 : 0.5,
+            target: n === 11 ? target?.id : undefined,
+          });
+        }
+        if (n === 11 && !target) {
+          this.hazards.pop();
+          p.slots[i] = n;
+          p.uses--;
+          p.cd = 0;
+          say(p, "No target within 200 m");
+        }
+        break;
+      }
       case 0:
         p.boost = 2.3;
         p.tow = 0;
@@ -232,6 +269,61 @@ export class Combat {
     for (const p of drivers)
       for (const key of ["slow", "pulseLock"] as const)
         p[key] = Math.max(0, p[key] - dt - 1e-12);
+    this.hazards = this.hazards.filter((a) => {
+      a.age += dt;
+      const hole = a.kind === 9,
+        drone = a.kind === 11;
+      const time = a.age - a.delay;
+      if (drone && time < -0.32) {
+        const q = drivers.find(
+          (q) => q.id === a.target && q.online && !q.finish,
+        );
+        if (!q) return false;
+        a.d += clamp(
+          gapOnTrack(q.d + q.v * 0.32 - a.d, length),
+          -240 * dt,
+          240 * dt,
+        );
+        a.x += clamp(q.x - a.x, -16 * dt, 16 * dt);
+      }
+      if (time < 0) return true;
+      if (time < dt) this.emit(a, "hit", a.kind);
+      for (const q of drivers) {
+        if (
+          q.id === a.owner ||
+          !q.online ||
+          q.finish ||
+          q.wreck ||
+          q.lift > 2 ||
+          a.affected.includes(q.id)
+        )
+          continue;
+        const dz = gapOnTrack(a.d - q.d, length),
+          dx = a.x - q.x;
+        const r = Math.hypot(dx, dz);
+        if (hole && r < 28 && !q.shield) {
+          const pull = dt * (1 - r / 28);
+          q.side += clamp(dx * 13, -70, 70) * pull;
+          q.v += clamp(dz * 2, -38, 18) * pull;
+        }
+        if (r > (hole ? 5 : drone ? 4 : 5.5)) continue;
+        a.affected.push(q.id);
+        if (q.shield) {
+          q.blocks++;
+          this.emit(q, "block", 1);
+          continue;
+        }
+
+        kick(q, dx > 0 ? -6 : 6, -Math.min(Math.max(q.v, 0), hole ? 15 : 10));
+        damage(q, hole ? 5 : drone ? 8 : 12);
+        q.stun = Math.max(q.stun, hole ? 0.65 : 0.35);
+        const owner = drivers.find((p) => p.id === a.owner);
+        if (owner) owner.hits++;
+        say(q, items[a.kind] + " hit");
+        this.emit(q, "hit", a.kind);
+      }
+      return time < (hole ? 4 : 0.19);
+    });
     this.storms = this.storms.filter((a) => {
       a.age += dt;
       while (

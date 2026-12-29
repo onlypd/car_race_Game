@@ -18,6 +18,8 @@ export const settings = {
   ...quality([0, 1, 2, 3].includes(saved?.preset) ? saved.preset : 1),
   touch: "Auto",
   shake: true,
+  nearMiss: true,
+  rumble: true,
   cap: 60,
   fps: false,
   adaptive: matchMedia("(pointer: fine)").matches,
@@ -29,6 +31,8 @@ export const settings = {
 } as ReturnType<typeof quality> & {
   touch: string;
   shake: boolean;
+  nearMiss: boolean;
+  rumble: boolean;
   cap: number;
   fps: boolean;
   adaptive: boolean;

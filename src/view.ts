@@ -825,6 +825,17 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   const parts = nodes.map(({ root, tag }) =>
     root.getChildMeshes().filter((m) => m !== tag),
   );
+  const hubHeight = new WeakMap<TransformNode, number>();
+  const fragments = nodes.map(() => {
+    const m = M.CreateBox(
+      "loose trim",
+      { width: 1.14, height: 0.11, depth: 0.18 },
+      s,
+    );
+    m.material = mat("#282532");
+    m.setEnabled(false);
+    return { m, life: 0, broken: false };
+  });
   let lastCull = -999,
     ready = false,
     follow = 0,
@@ -916,6 +927,18 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         root.setEnabled(
           p.id === focus || (p.online && !p.finish && Math.abs(gap) < 225),
         );
+        const f = fragments[i];
+        if (!f.broken && p.hp < 25 && root.isEnabled()) {
+          f.life = 1;
+          f.m.position = xyz(p.d - cars[p.car].halfLength, p.x, 0.42);
+        }
+        f.broken = p.hp < 25;
+        f.life = Math.max(0, f.life - dt);
+        f.m.setEnabled(f.life > 0);
+        if (f.life) {
+          f.m.rotation.x += dt * 12;
+          f.m.position.y += dt * (8 * f.life - 5);
+        }
         if (!root.isEnabled()) return;
         if (p.id === focus) {
           tag.setEnabled(false);
@@ -934,7 +957,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         }
         const { vent, bumper } = nodes[i];
         const broken = p.hp < 35;
-        vent.setEnabled(!p.wreck && cars[p.car].asset !== "f1-2022");
+        vent.setEnabled(
+          !f.broken && !p.wreck && cars[p.car].asset !== "f1-2022",
+        );
         vent.rotation.z = broken ? 0.24 + 0.045 * Math.sin(p.d * 1.7) : 0;
         vent.position.y = broken ? 0.21 : 0.27;
         vent.position.z = bumper + (broken ? -0.14 : 0.035);
@@ -958,12 +983,24 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         for (let m of brakes)
           m.emissiveColor.set(p.braking ? 6 : 1, 0.01, 0.01);
         for (let w of wheels) {
+          if (!hubHeight.has(w)) hubHeight.set(w, w.position.y);
+          const rest = hubHeight.get(w)!;
+          const load = clamp(
+            p.pitch * w.position.z - p.roll * w.position.x,
+            -0.095,
+            0.095,
+          );
+          const bump =
+            Math.min(1, Math.abs(p.v) / 18) *
+            0.012 *
+            Math.sin((p.d + w.position.z) * 1.4 + w.position.x);
+          w.position.y = rest + (p.air ? -0.065 : load + bump);
+          w.scaling.y = 1 - Math.max(0, load) * 0.48;
           w.rotationQuaternion = null;
           w.rotation.x =
-            cars[p.car].asset === "car8"
-              ? p.d * 3
-              : p.d / Math.max(0.25, w.position.y);
-          if (w.position.z > 0) w.rotation.y = 0.34 * p.steer;
+            cars[p.car].asset === "car8" ? p.d * 3 : p.d / Math.max(0.25, rest);
+          if (w.position.z > 0)
+            w.rotation.y = (0.43 - 0.19 * clamp(p.v / 75, 0, 1)) * p.steer;
         }
       });
       drawEffects(state, me, dt, age);
@@ -1039,6 +1076,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         tunnel: cover,
         rain,
       } = conditions(t.id, racing, me.d, t.len);
+      reflect.level = (ice ? 0.32 : night ? 0.19 : 0.075) + rain * 0.24;
+      road.specularPower = 26 + rain * 75;
       const impact = battle(me.d, racing);
       if (opt.shake) shock = Math.max(shock, impact);
       const dark = front * (1 - cover);
@@ -1076,6 +1115,28 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         cam.position.y += 0.11 * shock * Math.sin(performance.now() * 0.098);
         cam.rotation.z += 0.013 * shock * Math.cos(performance.now() * 0.068);
       }
+      if (state.camera && !rear && !state.cinema) {
+        const cockpit = state.camera === 2;
+        const eye = (tall ? 1.56 : 1.09) + (cockpit ? 0.06 : -0.15);
+        const offset = cockpit ? 0.18 : cars[me.car].halfLength - 0.35;
+        const forward = new V(
+          Math.sin(tangent + me.yaw),
+          0,
+          Math.cos(tangent + me.yaw),
+        );
+        cam.position = center.add(forward.scale(offset));
+        cam.position.y += eye + me.lift * 0.2;
+        const look = center.add(forward.scale(25));
+        look.y +=
+          eye + xyz(me.d + 14, me.x).y * 1.78 - xyz(me.d, me.x).y * 1.78 - 0.6;
+        cam.setTarget(look);
+        cam.rotation.z = me.roll * 0.42;
+        const idx = state.drivers.indexOf(me);
+        for (const m of parts[idx]) m.layerMask = 2;
+      }
+      if (opt.shake && !state.cinema)
+        cam.position.y +=
+          Math.sin(seconds * 89) * 0.016 * clamp(me.v / 85, 0, 1) ** 2;
       if (state.cinema) {
         const angle = 0.32 + state.cinema * 0.68;
         cam.position = xyz(

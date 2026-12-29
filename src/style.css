@@ -1651,3 +1651,107 @@ main.menu {
     letter-spacing: 0;
   }
 }
+.career {
+  line-height: 1.45;
+  font-size: 1.04rem;
+}
+.career h4 {
+  margin: 1em 0 0.45em;
+  color: #ff966e;
+}
+.career progress {
+  width: 100%;
+  height: 0.52rem;
+  display: block;
+  margin: 0.32rem 0 0.66rem;
+  accent-color: var(--hot);
+}
+.career button {
+  margin-top: 0.5rem;
+  min-height: 42px;
+  width: 100%;
+}
+.icepaint {
+  --hot: #42eaff;
+}
+.icepaint .speed strong,
+.icepaint .pos strong {
+  color: var(--hot);
+  text-shadow: 0 0 16px #009eff99;
+}
+.rpm {
+  display: block;
+  font: italic 800 13px var(--num);
+  letter-spacing: 0.1em;
+}
+.mobile .rpm {
+  font-size: 10px;
+}
+.cockpit .dash,
+.bonnet .dash {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 15%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(#333d46, #080c12 42%);
+  box-shadow: 0 -3px 6px #10151d;
+}
+.bonnet .dash {
+  width: 78%;
+  left: 11%;
+  height: 9%;
+  background: linear-gradient(
+    165deg,
+    #232b37,
+    #596678 20%,
+    #1e252f 60%,
+    #697988
+  );
+  clip-path: polygon(11% 0, 89% 0, 100% 100%, 0 100%);
+}
+.cockpit .dash:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -83%;
+  width: 38vh;
+  aspect-ratio: 1;
+  border: 2.2vh solid #11151b;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--hot), var(--hot)) center top/1vh 2vh no-repeat,
+    linear-gradient(transparent 42%, #252a30 42% 56%, transparent 56%);
+  box-shadow: 0 0 0 2px #485160;
+  transform: translateX(-50%) rotate(var(--steer));
+}
+.weather.rain:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 3px 5px at 15% 30%,
+      #202c3833,
+      #ffffffaa 65%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 2px 3px at 73% 65%,
+      #20324b88,
+      #fff9 70%,
+      transparent
+    );
+  background-size:
+    143px 129px,
+    91px 97px;
+  animation: beads 2s linear infinite;
+}
+@keyframes beads {
+  to {
+    background-position:
+      0 -129px,
+      0 -97px;
+  }
+}

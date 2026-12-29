@@ -517,6 +517,21 @@ export function gear(p: Driver) {
       Math.floor(((Math.abs(p.v) * 3.6) / cars[p.car].max) * cars[p.car].gears),
   );
 }
+export function tach(p: Driver) {
+  const c = cars[p.car],
+    band = gear(p),
+    limit =
+      c.asset === "f1-2022"
+        ? 12500
+        : c.cc > 2700 && c.type.includes("4×4")
+          ? 4600
+          : 7400;
+  const fraction = ((Math.abs(p.v) * 3.6) / c.max) * c.gears;
+  return Math.round(
+    limit *
+      clamp((fraction + 0.25) / (band + 0.25), 0.13 + 0.08 * p.throttle, 1),
+  );
+}
 function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const c = cars[p.car],
     speed = Math.abs(p.v),
@@ -541,10 +556,19 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   // Limit launch by traction, then by available power at the wheels.
   // At terminal speed the road load balances full throttle.
   const power = (c.kw * 850) / c.mass;
-  const drive = Math.min(
-    c.acc * (0.88 + 0.12 * Math.min(1, speed / 12)),
-    power / Math.max(1, speed),
-  );
+  const front = c.type.includes("FWD"),
+    rear = c.type.includes("RWD");
+  const launch =
+    1 -
+    Math.abs(p.steer) *
+      (front ? 0.08 : rear ? 0.04 : 0) *
+      Math.max(0, 1 - speed / 18);
+  const drive =
+    launch *
+    Math.min(
+      c.acc * (0.88 + 0.12 * Math.min(1, speed / 12)),
+      power / Math.max(1, speed),
+    );
   const drag = 0.15 + (Math.min(c.acc, power / base) - 0.15) * rpm * rpm;
   const brake = c.brake * (1 + c.aero * rpm * rpm * 2);
   const rolling =
@@ -585,6 +609,7 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     p.steer *
     dir *
     (p.drifting ? c.drift : 1) *
+    (1 + p.throttle * (rear ? 0.045 : front ? -0.045 : 0)) *
     (escape ? 1 : traction);
   if (escape) {
     // Restore wheel authority when the outside rail is carrying the car through a tight turn.
@@ -611,7 +636,11 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   const support = escape ? Math.abs(track.bend(p.d)) * speed * speed : 0;
   const lateralLimit = dt * ((p.drifting ? 34 : 68) * g * traction + support);
   const response =
-    (p.drifting ? c.slideResponse : c.recovery + 5) * g * traction;
+    (p.drifting
+      ? c.slideResponse * (rear ? 0.88 : front ? 1.14 : 1)
+      : c.recovery + 5) *
+    g *
+    traction;
   const wanted = approach(p.side, p.v * Math.sin(p.yaw), response) - p.side;
   let lateral = p.side + clamp(wanted, -lateralLimit, lateralLimit);
   if (escape) {
@@ -733,6 +762,9 @@ export const items = [
   "Lightning",
   "Vault",
   "Repulsor",
+  "Black Hole",
+  "Meteor Shower",
+  "Drone Strike",
 ];
 export const colors = [
   "#ffad36",
@@ -744,6 +776,9 @@ export const colors = [
   "#91a2ff",
   "#28f9ee",
   "#ff62c1",
+  "#bf74ff",
+  "#ff6325",
+  "#35ffd2",
 ];
 export const rank = (a: Driver, b: Driver) =>
   a.finish && b.finish

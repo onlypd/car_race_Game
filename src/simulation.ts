@@ -181,6 +181,7 @@ export class Simulation {
         time: this.time,
         drivers: this.drivers,
         drops: this.drops,
+        hazards: this.combat.hazards,
         storms: this.combat.storms,
         patches: this.combat.patches,
         bolts: this.combat.bolts,
@@ -342,9 +343,17 @@ export class LocalRoom {
     const {
       drivers,
       drops,
-      combat: { bolts, patches, storms },
+      combat: { bolts, patches, storms, hazards },
     } = this.game;
-    return { drivers, drops, bolts, patches, storms, age: this.remainder };
+    return {
+      drivers,
+      drops,
+      bolts,
+      patches,
+      storms,
+      hazards,
+      age: this.remainder,
+    };
   }
   skipBots() {
     if (!this.game.get(this)?.finish) return;
@@ -357,9 +366,12 @@ export class LocalRoom {
     };
     batch();
   }
+  slowUntil = 0;
   private advanceTo(now: number) {
     if (now <= this.last) return;
-    this.remainder += Math.min(0.25, (now - this.last) * 0.001);
+    this.remainder +=
+      (now < this.slowUntil ? 0.55 : 1) *
+      Math.min(0.25, (now - this.last) * 0.001);
     this.last = now;
     while (this.remainder >= 1 / 60) {
       this.game.tick(1 / 60);
