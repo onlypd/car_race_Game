@@ -53,7 +53,12 @@ void main(){
   color = mix(color, mix(haze,tint,.25), density * .29);
   float glow = .17 * pow(facing,16.) + .44 * pow(facing,310.);
   float disk = 1. - smoothstep(.013,.018,length(v-solar));
-  color += tint * solarPower * (glow + disk * 1.6) * (1. - .48*density);
+  // Accumulate sun, clouds and sky in linear HDR radiance before display mapping.
+  vec3 radiance=pow(max(color,vec3(0.)),vec3(2.2));
+  float wisps=texture2D(cloudNoise,plane*3.7-time*vec2(.003,.0008)).r;
+  radiance*=1.-density*.22*wisps;
+  radiance+=tint*solarPower*(glow*2.1+disk*22.+pow(facing,88.)*wisps*.44)*(1.-.64*density);
+  color=pow(radiance/(.83+.44*radiance),vec3(1./2.2));
   gl_FragColor = vec4(color,1.);
 }`;
 
@@ -273,6 +278,24 @@ export function raceParticles(s: Scene, id: number) {
     w.colorDead = new Color4(1, 1, 1, 0);
     w.updateSpeed = 0.016;
   }
+  // Deform each sprite as its velocity decays, without spawning more particles.
+  function stretch(system: ParticleSystem, amount: number) {
+    const integrate = system.updateFunction.bind(system);
+    system.updateFunction = (particles) => {
+      integrate(particles);
+      for (const p of particles) {
+        const age = p.age / p.lifeTime,
+          elongation = Math.min(2.9, amount * p.direction.length()) * (1 - age);
+        p.scale.x = (1 + 0.5 * age) / (1 + 0.35 * elongation);
+        p.scale.y = 1 + elongation;
+        p.angle =
+          Math.atan2(-p.direction.x, Math.abs(p.direction.y) + 0.05) +
+          age * 0.38;
+      }
+    };
+  }
+  stretch(spray, 0.45);
+  if (weather) stretch(weather, fire ? 0.58 : 0.12);
   let running = false;
   return (
     p: Driver,
@@ -300,6 +323,12 @@ export function raceParticles(s: Scene, id: number) {
       pos.z - Math.cos(h) * length,
     );
     const speed = Math.abs(p.v);
+    const slide = p.side * 0.17;
+    spray.direction1.x = -1.3 - slide * Math.cos(h);
+    spray.direction2.x = 1.3 - slide * Math.cos(h);
+    spray.direction1.z = -1.3 + slide * Math.sin(h);
+    spray.direction2.z = 1.3 + slide * Math.sin(h);
+    spray.direction2.y = 1.5 + rain * 2 + Math.min(1.8, speed / 50);
     spray.emitRate =
       p.air || speed < 6
         ? 0

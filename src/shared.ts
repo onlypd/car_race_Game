@@ -345,6 +345,8 @@ export function racer(
     rollRate: 0,
     pitch: 0,
     pitchRate: 0,
+    heave: 0,
+    heaveRate: 0,
     hp: 100,
     wreck: 0,
     pulseLock: 0,
@@ -491,6 +493,14 @@ export function move(p: Driver, input: Input, track: Track, dt: number) {
 // The road provides a coordinate system, not a steering assist. Yaw is
 // the car's heading relative to the current tangent. The difference
 // between tyre direction and actual motion is the slip angle.
+// Height under each contact patch, metres. Periodic across the lap seam.
+export function ripple(d: number, x: number, t: Track) {
+  const a = (2 * Math.PI * d) / t.len;
+  return (
+    (t.id === 2 || t.id === 6 ? 0.018 : 0.01) *
+    (Math.sin(a * 273 + x * 0.57) + 0.41 * Math.sin(a * 639 - x * 1.3))
+  );
+}
 export function grip(p: Driver, t: Track) {
   return (
     (cars[p.car].grip + cars[p.car].aero * Math.min(1, (p.v / 80) ** 2)) *
@@ -669,10 +679,33 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
   p.yaw = clamp(p.yaw - delta, -1.26, 1.26);
   p.travel -= delta;
   p.side = p.v * Math.sin(p.travel);
+  // Damped sprung mass; vertical travel is separate from ramp flight.
+  const half = c.wheelbase * 0.5,
+    w = c.halfWidth * 0.84;
+  const frontWidth = c.asset === "car8" ? 0 : w;
+  const fl = ripple(p.d + half, p.x - frontWidth, track),
+    fr = ripple(p.d + half, p.x + frontWidth, track);
+  const rl = ripple(p.d - half, p.x - w, track),
+    rr = ripple(p.d - half, p.x + w, track);
+  const frequency = (c.tall ? 10 : 14) * Math.pow(1450 / c.mass, 0.18);
+  const target = p.air ? 0 : (fl + fr + rl + rr) * 0.25;
+  // A reconnect may span a multiplayer server rollout.
+  p.heave ??= 0;
+  p.heaveRate ??= 0;
+  p.heaveRate +=
+    (frequency * frequency * (target - p.heave) -
+      1.36 * frequency * p.heaveRate) *
+    dt;
+  p.heave = clamp(p.heave + dt * p.heaveRate, -0.075, 0.052);
+  const cross = p.air ? 0 : (fr + rr - fl - rl) / (4 * w);
+  const slope = p.air ? 0 : (rl + rr - fl - fr) / (4 * half);
   p.rollRate +=
-    (150 * (clamp(ax / c.roll, -0.15, 0.15) - p.roll) - 15 * p.rollRate) * dt;
+    (150 * (clamp(ax / c.roll, -0.15, 0.15) + cross - p.roll) -
+      15 * p.rollRate) *
+    dt;
   p.pitchRate +=
-    (170 * (clamp(-force * 0.0016, -0.05, 0.06) - p.pitch) - 17 * p.pitchRate) *
+    (170 * (clamp(-force * 0.0016, -0.05, 0.06) + slope - p.pitch) -
+      17 * p.pitchRate) *
     dt;
   p.roll = clamp(p.roll + p.rollRate * dt, -0.24, 0.24);
   p.pitch = clamp(p.pitch + p.pitchRate * dt, -0.1, 0.1);
@@ -695,6 +728,7 @@ function integrate(p: Driver, input: Input, track: Track, dt: number) {
     p.vy -= 21 * dt;
     p.lift += p.vy * dt;
     if (p.lift <= 0) {
+      p.heaveRate = Math.max(-1.7, p.vy * 0.14);
       p.pitchRate = clamp(-p.vy * 0.095, 0, 1.6);
       p.lift = p.vy = 0;
       p.air = false;

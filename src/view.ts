@@ -34,7 +34,8 @@ import {
   Matrix,
   DynamicTexture,
 } from "./babylon";
-import { jump, Track, cars, gapOnTrack, Driver, clamp } from "./shared";
+import { surfaceMaps } from "./relief";
+import { ripple, jump, Track, cars, gapOnTrack, Driver, clamp } from "./shared";
 const col = (s: string) => C.FromHexString(s);
 let engine: Engine;
 export async function view(t: Track, drivers: Driver[], id: string) {
@@ -102,6 +103,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     let p = t.pose(d, x);
     return new V(p.x, p.y + y, p.z);
   }
+  let dent: ((d: number, x: number) => void) | undefined;
   function strip(
     a: number,
     b: number,
@@ -116,13 +118,35 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     const positions: number[] = [],
       indices: number[] = [],
       uvs: number[] = [];
+    const terrain = textured[1] === m;
+    const deck = m === road;
+    const compact = opt.preset < 2;
+    const cols = terrain ? (compact ? 8 : 16) : deck ? (compact ? 5 : 10) : 1;
+    if (deck) step = compact ? 3 : 2;
     for (let d = start; d < end; d += step + gap) {
       let off = positions.length / 3;
       for (let z of [d, Math.min(d + step, end)]) {
-        positions.push(...xyz(z, a, h).asArray(), ...xyz(z, b, j).asArray());
-        uvs.push(0, z / 10, Math.max(0.1, Math.abs(b - a) / 10), z / 10);
+        for (let i = 0; i <= cols; i++) {
+          const u = i / cols,
+            x = a + (b - a) * u;
+          // Fade displacement out at the barrier and lap seam. Leave the drivable corridor clear.
+          const phase = (z / t.len) * Math.PI * 2;
+          const ridge = terrain
+            ? clamp((Math.abs(x) - 10) / 18, 0, 1) *
+              (Math.sin(phase * 53 + x * 0.24) +
+                0.55 * Math.sin(phase * 111 - x * 0.37)) *
+              (t.id === 2 || t.id === 6 ? 1.75 : 0.48)
+            : 0;
+          const pos = xyz(z, x, h + (j - h) * u + ridge);
+          positions.push(pos.x, pos.y, pos.z);
+          uvs.push(u * Math.max(0.1, Math.abs(b - a) / 10), z / 10);
+        }
       }
-      indices.push(off, off + 2, off + 1, off + 1, off + 2, off + 3);
+      for (let i = 0; i < cols; i++) {
+        const lo = off + i,
+          hi = lo + cols + 1;
+        indices.push(lo, hi, lo + 1, lo + 1, hi, hi + 1);
+      }
     }
     let mesh = new Mesh("course", s),
       data = new VertexData(),
@@ -133,11 +157,45 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     data.indices = indices;
     data.normals = normals;
     data.uvs = uvs;
-    data.applyToMesh(mesh);
+    data.applyToMesh(mesh, deck);
+    if (deck) {
+      // Deform just the affected strips. Shallow impact bowls stay inside tyre travel.
+      const base = Float32Array.from(positions),
+        live = base.slice(),
+        shade = Float32Array.from(normals);
+      const stride = 6 * (cols + 1);
+      dent = (d, x) => {
+        const center = ((d % t.len) + t.len) % t.len;
+        const count = live.length / stride;
+        for (let k = -3; k <= 3; k++) {
+          const row = (Math.floor(center / step) + k + count) % count;
+          for (let edge = 0; edge <= 1; edge++) {
+            const dz = gapOnTrack(
+              Math.min(t.len, (row + edge) * step) - center,
+              t.len,
+            );
+            for (let col = 0; col <= cols; col++) {
+              const dx = a + ((b - a) * col) / cols - x,
+                r2 = (dz * dz + dx * dx) / 16;
+              if (r2 >= 1) continue;
+              const idx = stride * row + 3 * (edge * (cols + 1) + col);
+              const depth = 0.055 * (1 - r2) ** 2;
+              if (live[idx + 1] <= base[idx + 1] - depth) continue;
+              live[idx + 1] = base[idx + 1] - depth;
+              const p = xyz(row * step + edge * step, x);
+              shade[idx] = -0.035 * (base[idx] - p.x) * (1 - r2);
+              shade[idx + 2] = -0.035 * (base[idx + 2] - p.z) * (1 - r2);
+            }
+          }
+        }
+        mesh.updateVerticesData("position", live);
+        mesh.updateVerticesData("normal", shade);
+      };
+    }
     // Divide long ribbons so the frustum can reject distant stretches.
     if (indices.length > 1200) {
       mesh.releaseSubMeshes();
-      const span = 6 * Math.ceil(270 / (step + gap));
+      const span = 6 * cols * Math.ceil(270 / (step + gap));
       for (let i = 0; i < indices.length; i += span)
         SubMesh.CreateFromIndices(
           0,
@@ -150,7 +208,10 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     mesh.receiveShadows = true;
     mesh.freezeWorldMatrix();
   }
+  let detail: ReturnType<typeof surfaceMaps> | undefined;
+  const textured: StandardMaterial[] = [];
   const road = mat(ice ? "#a4caff" : fire ? "#634851" : "#777787");
+  textured.push(road);
   if (ice) road.emissiveColor = col("#153852");
   jumps(s, t, mat);
   road.diffuseTexture = new Texture("/road.webp", s);
@@ -168,6 +229,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     const circuit = await ImportMeshAsync("/apricot.glb", s);
     circuit.meshes[0].scaling.scaleInPlace(3849 / 3849.3826);
     for (const m of circuit.meshes) {
+      m.receiveShadows = true;
       m.computeWorldMatrix(true);
       m.freezeWorldMatrix();
       m.isPickable = false;
@@ -546,6 +608,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         "#351827",
       ][t.id],
     );
+    textured.push(ground);
     if (t.id === 0) {
       strip(-130, -9, -1, -0.3, ground, 4, 0, 0, 600);
       strip(-130, -9, -1, -0.3, ground, 4, 0, 2050, t.len);
@@ -880,8 +943,20 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   }
   function configure() {
     skySystem.configure();
+    if (opt.textures && t.id !== 8) detail ??= surfaceMaps(s);
+    for (const m of textured) {
+      m.bumpTexture = opt.textures ? (detail?.normal ?? null) : null;
+      m.ambientTexture = opt.textures ? (detail?.ao ?? null) : null;
+    }
+    road.specularTexture = opt.textures ? (detail?.gloss ?? null) : null;
+    road.useGlossinessFromSpecularMapAlpha = opt.textures;
+
     s.shadowsEnabled = opt.shadows;
     if (opt.shadows) {
+      const soft = opt.preset >= 2 && engine.webGLVersion > 1;
+      if (soft) shadow.useContactHardeningShadow = true;
+      else shadow.usePercentageCloserFiltering = true;
+      shadow.contactHardeningLightSizeUVRatio = 0.016;
       if (shadow.mapSize !== shadowSize()) shadow.mapSize = shadowSize();
       shadow.filteringQuality =
         opt.preset === 3
@@ -979,7 +1054,8 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           0,
           p.roll,
         );
-        body.position.y = Math.max(0, Math.abs(p.roll) - 0.055) * 0.65;
+        body.position.y =
+          (p.heave ?? 0) + Math.max(0, Math.abs(p.roll) - 0.055) * 0.65;
         for (let m of brakes)
           m.emissiveColor.set(p.braking ? 6 : 1, 0.01, 0.01);
         for (let w of wheels) {
@@ -991,9 +1067,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
             0.095,
           );
           const bump =
-            Math.min(1, Math.abs(p.v) / 18) *
-            0.012 *
-            Math.sin((p.d + w.position.z) * 1.4 + w.position.x);
+            ripple(p.d + w.position.z, p.x + w.position.x, t) - (p.heave ?? 0);
           w.position.y = rest + (p.air ? -0.065 : load + bump);
           w.scaling.y = 1 - Math.max(0, load) * 0.48;
           w.rotationQuaternion = null;
@@ -1003,6 +1077,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
             w.rotation.y = (0.43 - 0.19 * clamp(p.v / 75, 0, 1)) * p.steer;
         }
       });
+      for (const burst of state.bursts ?? [])
+        if (burst.kind === "hit" && burst.color === 10)
+          dent?.(burst.d, burst.x);
       drawEffects(state, me, dt, age);
       const tall = cars[me.car].tall,
         center = xyz(me.d, me.x, me.lift * 0.8);
@@ -1077,7 +1154,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
         rain,
       } = conditions(t.id, racing, me.d, t.len);
       reflect.level = (ice ? 0.32 : night ? 0.19 : 0.075) + rain * 0.24;
-      road.specularPower = 26 + rain * 75;
+      road.specularPower = (opt.textures ? 72 : 26) + rain * 105;
       const impact = battle(me.d, racing);
       if (opt.shake) shock = Math.max(shock, impact);
       const dark = front * (1 - cover);

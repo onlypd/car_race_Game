@@ -139,6 +139,8 @@ export class Simulation {
           p.v =
           p.roll =
           p.pitch =
+          p.heave =
+          p.heaveRate =
           p.rollRate =
           p.pitchRate =
           p.slide =
@@ -245,6 +247,8 @@ export class Simulation {
           p.roll =
             p.rollRate =
             p.pitchRate =
+            p.heave =
+            p.heaveRate =
             p.slide =
             p.hit =
             p.yaw =
