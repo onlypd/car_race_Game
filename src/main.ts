@@ -1,3 +1,4 @@
+import { canInstall, install, instructions } from "./install";
 import { conditions } from "./conditions";
 import { touchControls, layouts, touchLayout } from "./touch";
 import "@fontsource/archivo-black/latin-400.css";
@@ -142,6 +143,9 @@ const back = () => button("Back", "back", "arrow-left", "text");
 const logo = '<div class="mark"><b></b><b></b><b></b></div>';
 const tools = () =>
   '<div class="tools">' +
+  (page === "title" && canInstall()
+    ? button("↓ Install", "install", "", "install")
+    : "") +
   small("audio", opt.master ? "volume-2" : "volume-x") +
   small("settings", "settings") +
   "</div>";
@@ -1051,6 +1055,7 @@ function popup(key: string) {
               button("Settings", "settings", "settings") +
               button("Controls", "help", "keyboard") +
               button("Leave race", "exit", "arrow-left");
+  if (key === "Install Apex Riot") body = instructions;
   const a = (document.activeElement as HTMLElement)?.dataset.a;
   overlay.innerHTML =
     '<div class="modal panel"><h3>' +
@@ -1080,6 +1085,10 @@ document.oninput = (e) => {
   }
 };
 function act(a: string) {
+  if (a === "install") {
+    void install(() => popup("Install Apex Riot"));
+    return;
+  }
   if (a === "paint" && profile.xp >= 500) {
     profile.paint = !profile.paint;
     saveCareer();

@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Apex Riot — Combat Racing",
+  "short_name": "Apex Riot",
+  "description": "Race against bots and friends across nine combat racing circuits.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/apex-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/apex-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/apex-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

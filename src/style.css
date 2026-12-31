@@ -1755,3 +1755,15 @@ main.menu {
       0 -97px;
   }
 }
+.title .install {
+  border: 1px solid #ff784c;
+  background: #221b20ef;
+  color: #ff996e;
+  padding: 0 0.8rem;
+  min-height: 44px;
+  font: italic 800 16px var(--num);
+  white-space: nowrap;
+}
+@media (display-mode: standalone) {
+  .title .install { display: none; }
+}
