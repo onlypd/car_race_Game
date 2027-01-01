@@ -642,8 +642,7 @@ async function snapshot(s: any) {
       touch.clear();
       hud.classList.remove("mobile");
       hud.innerHTML = "";
-      dialog = "";
-      overlay.innerHTML = "";
+      popup("");
       lobby(true);
     } else lobby(true);
     return;
@@ -938,11 +937,18 @@ function display(now: number) {
           ? colors[1]
           : colors[0];
 }
+let stopHudEditor: (() => void) | undefined;
 function popup(key: string) {
+  stopHudEditor?.();
+  stopHudEditor = undefined;
   dialog = key;
   touch.clear();
   if (!key) {
     overlay.innerHTML = "";
+    return;
+  }
+  if (key === "hudEditor") {
+    stopHudEditor = touch.edit(overlay, () => popup("settings"));
     return;
   }
   const line = (k: string, label: string, v: any) =>
@@ -970,6 +976,9 @@ function popup(key: string) {
       ? career()
       : key === "settings"
         ? line("touch", "Touch controls", opt.touch) +
+          (touchLayout() === "Off"
+            ? '<small>Select Arrows or Wheel to customize your mobile HUD.</small>'
+            : button("Customize HUD · " + touchLayout(), "hudEditor", "settings")) +
           '<div class="sliders">' +
           slider("master") +
           slider("music") +
@@ -1157,6 +1166,7 @@ function act(a: string) {
     popup("");
     return;
   }
+  if (dialog === "settings" && a === "hudEditor") return popup("hudEditor");
   if (dialog === "settings") {
     if (a.startsWith("touch"))
       opt.touch =
@@ -1346,6 +1356,10 @@ const driveKey = (code: string) =>
 addEventListener("keydown", (e) => {
   if (e.code === "KeyV" && !e.repeat && page === "race" && !dialog)
     camera = (camera + 1) % 3;
+  if (dialog === "hudEditor") {
+    if (e.key === "Escape") popup("settings");
+    return;
+  }
   keys.add(e.code);
   if (e.repeat) return;
   if (
