@@ -214,7 +214,7 @@ function title() {
       logo +
       "<label>Arcade combat racing</label>" +
       tools() +
-      '</header><article><div class="eyebrow">World series &nbsp; / &nbsp; 01</div><h1>APEX<br><em>RIOT</em><u></u></h1>' +
+      '</header><article><div class="eyebrow">World series &nbsp; / &nbsp; Combat racing</div><h1>APEX<br><em>RIOT</em><u></u></h1>' +
       go("Start engine", "menu") +
       '<div class="launchmeta">' +
       routes.length +
@@ -245,11 +245,11 @@ function menu() {
   page = "menu";
   shell(
     "Race hub",
-    '<div class="stack">' +
+    '<div class="stack event-grid">' +
       modes
         .map((n, i) =>
           button(
-            `<span><b>${n}</b><small>${["Race the AI field", "Master the racing line", "Host a private race", "Enter a room code", "Find a public grid"][i]}</small></span><strong>0${i + 1}</strong>` +
+            `<span><b>${n}</b><small>${["You against the AI grid", "Learn the circuit", "Host a private race", "Enter a room code", "Find a public race"][i]}</small></span><strong>0${i + 1}</strong>` +
               icon("chevron-right"),
             "mode" + i,
             ["flag", "car-front", "plus", "key-round", "globe"][i],
@@ -257,11 +257,9 @@ function menu() {
         )
         .join("") +
       button(
-        "Career · Lv " +
-          (1 + Math.floor(profile.xp / 500)) +
-          " / " +
-          profile.coins +
-          " coins",
+        `<span><b>Career · LV ${1 + Math.floor(profile.xp / 500)}</b>
+           <progress aria-label="Experience to next level" max="500" value="${profile.xp % 500}"></progress></span>
+           <span class="wallet">${profile.coins.toLocaleString()} coins<small>${500 - profile.xp % 500} XP to level up</small></span>`,
         "career",
         "flag",
       ) +
@@ -320,7 +318,12 @@ function garage() {
         "Gears|" + c.gears,
         (c.max < 100 ? "0–40|" : "0–100|") + c.sprint + " s",
       ]
-        .map((a) => "<div>" + a.split("|").join("<b>") + "</b></div>")
+        .map((a, i) => {
+          const metric = (v: typeof c) =>
+            [v.max, v.cc, v.kw, v.torque ?? 0, v.mass, v.grip, v.brake, v.gears, 1 / v.sprint][i];
+          const ratio = metric(c) / Math.max(...cars.map(metric));
+          return `<div style="--stat:${Math.round(100 * ratio)}%">${a.split("|").join("<b>")}</b></div>`;
+        })
         .join("") +
       '</div></div><div class="line"><input id="driver" aria-label="Driver name" maxlength="14" value="' +
       name +
@@ -365,6 +368,10 @@ function select() {
       "</h3></div>" +
       small("next", "chevron-right") +
       "</div>" +
+      '<nav class="circuits" aria-label="Choose circuit">' +
+      routes.map((route, i) =>
+        `<button type="button" data-a="route${i}" aria-label="${route}" title="${route}" aria-pressed="${course === i}">0${i + 1}</button>`
+      ).join("") + "</nav>" +
       adjust("Laps", laps, "laps") +
       (mode === "1" ? "" : adjust("Bots", bots, "bots")) +
       "</div>" +
@@ -502,7 +509,7 @@ function lobby(result = false) {
   let rows = state.drivers
     .map(
       (p: Driver, i: number) =>
-        '<div class="entry"><em>0' +
+        '<div class="entry' + (p.id === room.sessionId ? " local-driver" : "") + '"><em>0' +
         (i + 1) +
         "</em><b>" +
         p.name +
@@ -1058,7 +1065,7 @@ function popup(key: string) {
   if (key === "Install Apex Riot") body = instructions;
   const a = (document.activeElement as HTMLElement)?.dataset.a;
   overlay.innerHTML =
-    '<div class="modal panel"><h3>' +
+    '<div class="modal panel" role="dialog" aria-labelledby="modal-title"><h3 id="modal-title">' +
     (key === "help" ? "Controls" : key === "pause" ? "Race options" : key) +
     "</h3>" +
     body +
@@ -1085,6 +1092,11 @@ document.oninput = (e) => {
   }
 };
 function act(a: string) {
+  if (page === "select" && /^route[0-9]+$/.test(a)) {
+    course = Number(a.slice(5));
+    select();
+    return;
+  }
   if (a === "install") {
     void install(() => popup("Install Apex Riot"));
     return;
