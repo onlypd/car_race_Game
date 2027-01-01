@@ -1,3 +1,4 @@
+import plans from "./circuits.json";
 import { arenaMaps, arenaD, clash, tunnel } from "./setpieces";
 import { conditions, tunnels } from "./conditions";
 import { grading } from "./grade";
@@ -214,7 +215,9 @@ export async function view(t: Track, drivers: Driver[], id: string) {
   textured.push(road);
   if (ice) road.emissiveColor = col("#153852");
   jumps(s, t, mat);
-  road.diffuseTexture = new Texture("/road.webp", s);
+  const basicPavement = new Texture("/road.webp", s);
+  let hdPavement: Texture | undefined;
+  road.diffuseTexture = basicPavement;
   road.specularColor = col("#504356");
   road.specularPower = 26;
   const white = mat("#e4e5ef", 0.25),
@@ -222,6 +225,85 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     steel = mat("#343542"),
     wall = mat("#97929a");
   const sectors: { m: Mesh; list: Matrix[]; buffer: Float32Array }[] = [];
+  function instances(m: Mesh, list: Matrix[]) {
+    // The small mirror needs walls, rivals, pickups and the roadway.
+    // Keep the dense scenery and crowds out of its render pass.
+    m.layerMask = 1;
+    if (!list.length) {
+      m.setEnabled(false);
+      return;
+    }
+    // Allocate once. Cull into the same updatable matrix buffer each time.
+    const buffer = new Float32Array(list.length * 16);
+    m.doNotSyncBoundingInfo = true;
+    m.thinInstanceSetBuffer("matrix", buffer, 16, false);
+    m.setEnabled(false);
+    sectors.push({ m, list, buffer });
+    m.alwaysSelectAsActiveMesh = true;
+  }
+  // Linked Blender parts use the same route-space coordinates as the driving surface.
+  // Batch by geometry, then cull instances with the existing circuit sector pass.
+  const pack = await ImportMeshAsync("/circuits/" + t.id + ".glb", s);
+  const trims = [
+    "#04e4eb",
+    "#ffaf23",
+    "#ef7742",
+    "#8bdb79",
+    "#ee54ff",
+    "#ffaa28",
+    "#69f4ff",
+    "#ff4814",
+    "#ff324b",
+  ];
+  const finish = mat("#d9e1ee");
+  if (fire) finish.emissiveColor = col("#541e17");
+  finish.specularColor = col("#272938");
+  const lamp = mat(trims[t.id], 1.45);
+  const plan = plans[t.id] as Record<string, number[][]>;
+  for (const part of pack.meshes) {
+    if (!(part instanceof Mesh) || !part.getTotalVertices()) continue;
+    const kind = part.name.split("_")[0];
+    const points = plan[kind];
+    if (!points) {
+      part.setEnabled(false);
+      continue;
+    }
+    part.parent = null;
+    part.rotationQuaternion = Quaternion.Identity();
+    part.position.setAll(0);
+    part.scaling.setAll(1);
+    if (fire && !part.name.endsWith("_lit")) {
+      // Bake warm bounce from the lava into the shadowed basalt facets.
+      const tint = part.getVerticesData("color");
+      const positions = part.getVerticesData("position");
+      if (tint && positions) {
+        for (let i = 0; i < positions.length / 3; i++) {
+          const glow = Math.exp(-Math.max(0, positions[i * 3 + 1]) / 13);
+          tint[i * 4] = Math.min(1, tint[i * 4] * 2 + 0.29 * glow);
+          tint[i * 4 + 1] += 0.07 * glow;
+          tint[i * 4 + 2] += 0.055 * glow;
+        }
+        part.setVerticesData("color", tint, false, 4);
+      }
+    }
+    part.material = part.name.endsWith("_lit") ? lamp : finish;
+    part.receiveShadows = true;
+    part.isPickable = false;
+    instances(
+      part,
+      points.map(([d, x, size]) =>
+        Matrix.Compose(
+          new V(size, size, size),
+          Quaternion.RotationYawPitchRoll(
+            t.pose(d).h + (x < 0 ? Math.PI : 0),
+            0,
+            0,
+          ),
+          xyz(d, x),
+        ),
+      ),
+    );
+  }
   const night = t.id === 1 || t.id === 4;
   let flow: (time: number) => void = () => {};
   let animate: (d: number, time: number) => void = () => {};
@@ -630,22 +712,6 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     for (let i = 1; i < 20; i++)
       for (let h of [-1, 1])
         block("light", (t.len * i) / 20, h * 9.08, 2, 0.17, 3, 0.18);
-    function instances(m: Mesh, list: Matrix[]) {
-      // The small mirror needs walls, rivals, pickups and the roadway.
-      // Keep the dense scenery and crowds out of its render pass.
-      m.layerMask = 1;
-      if (!list.length) {
-        m.setEnabled(false);
-        return;
-      }
-      // Allocate once. Cull into the same updatable matrix buffer each time.
-      const buffer = new Float32Array(list.length * 16);
-      m.doNotSyncBoundingInfo = true;
-      m.thinInstanceSetBuffer("matrix", buffer, 16, false);
-      m.setEnabled(false);
-      sectors.push({ m, list, buffer });
-      m.alwaysSelectAsActiveMesh = true;
-    }
     const { palette, panels } = roadside(s, t, place, mat, rnd);
     animate = wildlife(s, t, mat);
     if (ice || fire) {
@@ -873,7 +939,7 @@ export async function view(t: Track, drivers: Driver[], id: string) {
     }
   for (const { m } of sectors)
     if (
-      ["steel", "wall"].includes(m.name) ||
+      ["steel", "wall", "gate"].includes(m.name) ||
       (t.id === 5 && m.name.includes("Cube"))
     )
       shadow.addShadowCaster(m, false);
@@ -978,6 +1044,10 @@ export async function view(t: Track, drivers: Driver[], id: string) {
           : 0.34
         : 0;
     road.reflectionTexture = opt.reflections ? reflect : null;
+    road.diffuseTexture =
+      opt.textures && t.id !== 8
+        ? (hdPavement ??= new Texture("/circuits/asphalt.webp", s))
+        : basicPavement;
     road.diffuseTexture!.updateSamplingMode(
       opt.textures
         ? Texture.TRILINEAR_SAMPLINGMODE
@@ -1237,7 +1307,14 @@ export async function view(t: Track, drivers: Driver[], id: string) {
             const u = a.m;
             if (
               (u[12] - p.x) ** 2 + (u[14] - p.z) ** 2 <
-              (m.name.includes("Cube") ? 155 : 325) ** 2
+              (m.name.includes("Cube")
+                ? 155
+                : m.name.startsWith("marker") || m.name.startsWith("rail")
+                  ? 175
+                  : m.name.startsWith("vista") && opt.preset >= 2
+                    ? 510
+                    : 325) **
+                2
             ) {
               buffer.set(u, n);
               n += 16;

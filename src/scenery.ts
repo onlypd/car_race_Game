@@ -58,7 +58,7 @@ export function roadside(
     chai: label("stall", "CHAI TAPRI", "#941d15", "#ffea83"),
     snack: label("snack", "VADA PAV", "#13634e", "#fff4bc"),
   };
-  for (let d = 68, j = 0; d < t.len; d += 620, j++) {
+  for (let d = 156, j = 0; d < t.len; d += 620, j++) {
     const side = j % 2 ? -1 : 1,
       x = side * 14.8,
       r = -side * 0.4;

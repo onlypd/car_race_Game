@@ -132,3 +132,19 @@ The circuit screen shows the line, the green start marker and total race distanc
 The eight original maps include a lit 220 m tunnel. Breakwater Run, Red Mesa Relay, Mumbai Switchback and Inferno Rift feature a giant ape and a horned, plated creature fighting around a collapsing tower near the first 390 m. Waterfalls appear on Breakwater, Red Mesa, Pinecrest, Mumbai and Glacier. Inferno has lava falls. Apricot Hill retains its imported geometry.
 
 Run `node --import tsx tests/environment.ts` to check weather ranges, tunnel transitions and jump clearances.
+
+## Blender circuit scenery
+
+Each circuit loads one Blender pack from `public/circuits`. Gateways, landmarks, illuminated safety rails and markers are GPU-instanced from `src/circuits.json`. The road and collision data stay in `src/shared.ts`. High texture filtering selects the 2048 × 2048 pavement on the eight generated routes. Apricot Hill keeps its imported surface.
+
+Rebuild from the project root with Blender 4.3 and the project dependencies installed.
+
+```sh
+node --import tsx tools/circuit-data.ts
+blender -b -P tools/circuits.py
+blender -b -P tools/asphalt.py
+node --import tsx tests/circuits.ts
+npm run build
+```
+
+The default editable output is the sibling folder `Blender-Tracks`. Set `RIOT_BLEND` to change this before rebuilding. Regeneration replaces those scenes. Each scene includes the linked scenery and a reference alignment ribbon. The runtime adds sky, race surface, existing terrain, cars, weather and effects. The clearance check samples exported vertices against the drivable corridor, including asymmetric shoulders and nearby hairpins.
